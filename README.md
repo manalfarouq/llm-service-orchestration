@@ -202,6 +202,7 @@ validation avec un code d'accès, arrêt du service stocks (`scripts/smoke_test.
 - [Service d'analyse](services/analysis/README.md)
 - [Fiabilité et performance Docker](docs/phase-3-fiabilite-docker.md) · [Isolation PostgreSQL](docs/phase-4-isolation-postgresql.md)
 - [Évaluation du LLM](tests/evaluation/README.md)
+- [Décisions techniques](docs/adr) · [Changements de ce fork](CHANGELOG.md)
 - [Méthode de travail Git](CONTRIBUTING.md)
 
 ## Structure du dépôt
