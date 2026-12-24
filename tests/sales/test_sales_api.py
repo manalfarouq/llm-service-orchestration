@@ -283,7 +283,7 @@ def test_monthly_windows_tile_the_period_without_gap_or_overlap_for_every_day_of
 
 @pytest.mark.parametrize("months", [1, 3, 12, 24])
 def test_previous_period_is_the_half_before_of_double_length_windows(months):
-    from datetime import date, timedelta
+    from datetime import date
     for as_of in (date(2026, 6, 30), date(2026, 3, 30), date(2028, 2, 29), date(2026, 1, 31)):
         windows = metrics.monthly_windows(as_of, 2 * months)
         assert metrics.previous_period_bounds(as_of, months) == (windows[0][0], windows[months - 1][1])

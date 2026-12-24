@@ -90,7 +90,6 @@ def _wait_until_blocked_on_a_lock(url, worker, timeout=60):
 def test_decision_committed_during_reset_is_never_erased(db_with_human_decision, reset):
     """Course compte → effacement : une décision insérée pendant la réinitialisation doit bloquer celle-ci."""
     import threading
-    import time
 
     url = db_with_human_decision
     with psycopg.connect(url) as c:
