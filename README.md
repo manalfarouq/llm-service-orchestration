@@ -1,36 +1,34 @@
 # Orchestration intelligente de services par un LLM
 
-> 🇬🇧 English version: [README.en.md](README.en.md)
+[![CI](https://github.com/manalfarouq/llm-service-orchestration/actions/workflows/ci.yml/badge.svg)](https://github.com/manalfarouq/llm-service-orchestration/actions/workflows/ci.yml)
+[![Python 3.11](https://img.shields.io/badge/Python-3.11-3776AB)](https://www.python.org/)
+[![Licence MIT](https://img.shields.io/badge/licence-MIT-4F5B6B)](LICENSE)
 
-**Projet 6 — Module Systèmes Répartis et Distribués (Master 1 Analytique des Données et IA, 2026)**
+**Retirer un produit d'un catalogue demande de croiser ventes, stocks et remplaçants. Cet assistant prépare la décision, une personne la prend.**
 
-## Livrables
+[English version](README.en.md) · [Vidéo de démonstration](https://drive.google.com/file/d/1uj1bVmmRvaTZRT3cYw0Q8qAJhDo_Xy_T/view) · [Rapport (PDF)](docs/rapport.pdf)
 
-| Livrable | Lien |
-|---|---|
-| Rapport (PDF, 19 pages) | [docs/rapport.pdf](docs/rapport.pdf) |
-| Présentation de la soutenance (PDF) | [docs/soutenance/](docs/soutenance/) · [ouvrir](docs/soutenance/Orchestration%20intelligente%20de%20services%20par%20un%20LLM.pdf) |
-| Vidéo de démonstration | [Voir la vidéo (Google Drive)](https://drive.google.com/file/d/1uj1bVmmRvaTZRT3cYw0Q8qAJhDo_Xy_T/view) |
-| Diagramme de déploiement | [docs/deployment-diagram.md](docs/deployment-diagram.md) |
-| Résultats du test de charge | [docs/load-test-results.md](docs/load-test-results.md) |
-| Diagramme de séquence | [docs/diagrams/sequence.md](docs/diagrams/sequence.md) |
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/workflow-dark.svg">
+  <img src="docs/assets/workflow-light.svg" alt="Animation : le responsable pose une question, le LLM demande un outil, l'orchestrateur le contrôle, les workers analysent, les services répondent, puis le responsable valide ou refuse la proposition.">
+</picture>
 
-Assistant de gestion de stock et de catalogue pour un site e-commerce d'accessoires informatiques
-(chargeurs, câbles, claviers, souris, écouteurs…). Le responsable pose une question en langage naturel,
-par exemple *« Quels produits dois-je retirer ce mois-ci, et par quoi les remplacer ? »*. L'application
-repère les produits peu performants à partir des ventes, vérifie le stock, propose des produits de
-remplacement, puis laisse le responsable **valider ou refuser** chaque décision.
+## Vue d'ensemble
 
-**Principe : le LLM planifie, l'orchestrateur contrôle et exécute, un humain valide.**
+Assistant de gestion de stock et de catalogue pour un site d'accessoires informatiques. Le principe : **le LLM planifie, l'orchestrateur contrôle et exécute, un humain valide.**
 
-- Le LLM comprend la demande, choisit les outils et explique les résultats. Il n'accède jamais à la
-  base de données et n'écrit jamais de SQL.
-- L'orchestrateur vérifie chaque action (outil autorisé, arguments valides, nombre d'appels limité),
-  appelle les services et gère les pannes.
-- Aucune décision n'est appliquée sans validation humaine : le responsable clique sur « Valider » ou
-  « Refuser » et indique son nom. Les décisions **validées comme refusées** sont enregistrées dans le
-  journal du catalogue, avec le nom du décideur et la date. Une décision validée est enregistrée et
-  auditée, mais elle ne modifie pas automatiquement la fiche du produit dans le catalogue.
+- **Le LLM choisit parmi 8 outils.** Il n'accède jamais à la base de données et n'écrit jamais de SQL.
+- **L'orchestrateur vérifie chaque appel** : outil autorisé, arguments valides, nombre d'appels limité.
+- **Rien n'est décidé sans une personne.** Chaque choix, validé ou refusé, est enregistré avec son auteur et sa date. La fiche du produit n'est pas modifiée automatiquement.
+- **Français, anglais ou arabe** : la réponse suit la langue de la question.
+
+Projet d'équipe du Master 1 Analytique des Données et IA, 2026 : [qui a fait quoi](#équipe).
+
+## Démonstration
+
+![L'assistant propose de remplacer un produit et attend un clic sur Valider ou Refuser](docs/partie3/captures/demo/05-simule-proposition.png)
+
+*« Quels produits dois-je retirer ce mois-ci ? »*, avec des données fictives. [Voir la vidéo](https://drive.google.com/file/d/1uj1bVmmRvaTZRT3cYw0Q8qAJhDo_Xy_T/view) ou [d'autres exemples de questions](docs/utilisation.md#exemples-de-questions).
 
 ## Architecture
 
@@ -39,107 +37,55 @@ remplacement, puis laisse le responsable **valider ou refuser** chaque décision
   <img src="docs/architecture/container-light.svg" alt="Le responsable utilise les interfaces React ou Streamlit. L'orchestrateur échange avec le LLM en HTTPS, appelle les services ventes, stocks et catalogue en HTTP et confie les analyses aux workers par RabbitMQ. Les services et les workers lisent PostgreSQL.">
 </picture>
 
-Autres vues, dans [docs/architecture](docs/architecture/README.md) : déploiement, séquence d'une demande et états d'une décision.
-
 | Composant | Rôle |
 |---|---|
-| **Interfaces** (`frontend-react/`, `frontend/`) | Chat, suivi des appels, cartes Valider / Refuser, tableau de bord, état du système |
-| **Orchestrateur** (`orchestrator/`) | Boucle LLM → contrôle → exécution, 8 outils autorisés, validation humaine, reprises et réponses partielles |
-| **Ventes, stocks, catalogue** (`services/`) | API REST sur les données ; le catalogue enregistre les décisions (jeton, idempotence, audit) |
-| **Analyse** (`services/analysis/`) | Workers RabbitMQ : produits peu performants (score) et recherche de remplaçants |
-| **PostgreSQL** | Une instance, un rôle aux droits minimaux par service ; schémas `sales`, `inventory`, `catalog`, tables de l'analyse dans `public` (droits réservés au rôle de l'analyse) |
+| **Interfaces** ([React](frontend-react/README.md), Streamlit) | Chat, cartes Valider et Refuser, tableau de bord |
+| **[Orchestrateur](orchestrator/README.md)** | Boucle LLM, contrôle, exécution, reprises |
+| **Ventes, stocks, catalogue** | API REST ; le catalogue garde les décisions |
+| **[Workers d'analyse](services/analysis/README.md)** | Produits peu performants et remplaçants, par RabbitMQ |
+| **PostgreSQL** | Un rôle aux droits minimaux par service |
 
-Diagramme de séquence complet : [docs/diagrams/sequence.md](docs/diagrams/sequence.md).
+[Toutes les vues](docs/architecture/README.md) : déploiement, séquence d'une demande, états d'une décision.
 
-## Démarrage rapide (Docker)
+## Démarrage rapide
 
-Prérequis : Docker Desktop (ou Docker Engine) avec Docker Compose V2.
+Il faut Docker avec Compose V2.
 
-1. **Configurer** : copier `.env.example` vers `.env`, puis renseigner :
-   - six mots de passe distincts (`LSO_POSTGRES_PASSWORD`, `LSO_MIGRATE_PASSWORD`, `LSO_SALES_PASSWORD`,
-     `LSO_INVENTORY_PASSWORD`, `LSO_CATALOG_PASSWORD`, `LSO_ANALYSIS_PASSWORD`), par exemple avec
-     `openssl rand -hex 24` ;
-   - `CATALOG_TOKEN` (au moins 16 caractères) et `CATALOG_SERVICE_TOKENS=orchestrator:<même jeton>` ;
-   - `DECIDER_TOKENS=<nom>:<code>` : un code d'accès personnel par responsable (`openssl rand -hex 16`), à saisir
-     dans l'interface pour valider ou refuser. Sans lui, l'assistant répond mais aucune décision n'est possible ;
-   - le LLM : `LLM_PROVIDER=fake` (sans clé, pour tester) ou `LLM_PROVIDER=groq` avec `GROQ_API_KEY` ;
-   - les identifiants RabbitMQ `LSO_RABBITMQ_USER` et `LSO_RABBITMQ_PASSWORD` (par défaut `guest` / `guest`,
-     à changer en dehors d'un test local) : ils servent aux workers, à l'orchestrateur et à l'interface
-     d'administration http://localhost:15672.
+```bash
+git clone https://github.com/manalfarouq/llm-service-orchestration.git
+cd llm-service-orchestration
+cp .env.example .env        # puis remplir les mots de passe et les jetons
+docker compose up -d --build --wait --scale analysis=2
+```
 
-   Ne jamais versionner le fichier `.env`.
+L'interface répond sur http://localhost:8501 et l'API sur http://localhost:8000/docs. `LLM_PROVIDER=fake` suffit pour essayer sans clé.
 
-2. **Lancer** l'ensemble avec deux workers d'analyse :
-   ```bash
-   docker compose up -d --build --wait --scale analysis=2
-   docker compose ps -a
-   ```
-   `provision` et `migrate` doivent terminer avec le code 0 ; tous les autres services doivent être `healthy`.
+Le [guide d'utilisation](docs/utilisation.md) détaille chaque variable, l'interface React, les ports et le choix du LLM.
 
-3. **Ouvrir** :
+## Résultats
 
-   | Service | Adresse |
-   |---|---|
-   | Interface | http://localhost:8501 |
-   | Orchestrateur (API) | http://localhost:8000/docs |
-   | État des services et des workers | http://localhost:8000/services/health |
-   | Ventes / stocks / catalogue | http://localhost:8001/docs · :8002/docs · :8003/docs |
-   | RabbitMQ | http://localhost:15672 |
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/charge-dark.svg">
+  <img src="docs/assets/charge-light.svg" alt="Test de charge : le débit passe de 8,2 à 15,5 puis 21,9 requêtes par seconde avec un, deux et trois workers. La latence p95 passe de 569 à 272 puis 250 millisecondes.">
+</picture>
 
-4. **Interface React** (SmartRetail Observatory), lancée à part une fois les services démarrés,
-   avec Node.js 22.12 ou plus récent :
-   ```bash
-   cd frontend-react
-   npm ci
-   npm run dev -- --host 127.0.0.1
-   ```
-   Puis ouvrir http://127.0.0.1:5173 (Assistant, Tableau de bord, Décisions, Monitoring).
-   Détails : [frontend-react/README.md](frontend-react/README.md).
-
-**Conflit de port** : si un port est déjà utilisé sur la machine, le changer dans `.env` avec
-`LSO_POSTGRES_PORT` (5433 par défaut), `LSO_ORCHESTRATOR_PORT` (8000), `LSO_SALES_PORT` (8001),
-`LSO_INVENTORY_PORT` (8002), `LSO_CATALOG_PORT` (8003), `LSO_FRONTEND_PORT` (8501), `LSO_RABBITMQ_PORT` (5672)
-ou `LSO_RABBITMQ_MANAGEMENT_PORT` (15672). Les ports ne sont ouverts que sur la machine locale (127.0.0.1).
-
-Pour redémarrer un seul service sans arrêter les autres, ajouter `--no-deps`
-(ex. `docker compose up -d --build --no-deps orchestrator`).
-Guide détaillé : [docs/guide-demarrage-docker.md](docs/guide-demarrage-docker.md).
-
-### Choix du LLM
-
-Le fournisseur se change dans `.env`, sans toucher au code :
-
-| `LLM_PROVIDER` | Usage |
+| Mesure | Résultat |
 |---|---|
-| `fake` | LLM à règles par mots-clés : développement et tests automatisés de l'orchestrateur |
-| `groq` | Démonstration (modèle par défaut `openai/gpt-oss-120b`, `GROQ_API_KEY` requise) |
-| `ollama` | Solution de secours en local (`OLLAMA_URL`, `OLLAMA_MODEL`) |
+| Tests automatiques | **721 réussis**, 0 échec, 2 ignorés (ils demandent `rabbitmqctl`) |
+| Bon outil choisi par le LLM, 30 questions | Groq **25/30**, faux LLM 12/30 ([détail](tests/evaluation/results/summary.md)) |
+| Question de retrait complète avec Groq | 3 à 4 s, 4 appels au LLM |
+| Scénarios de panne Docker | Tous réussis ([compte rendu](docs/phase-3-fiabilite-docker.md)) |
 
-`LLM_MAX_TOKENS` (1 500 par défaut) limite la longueur de chaque réponse du LLM ; une réponse tronquée
-n'est jamais présentée comme complète.
+Le choix des outils a été mesuré avant l'ajout d'une règle au prompt et du contrôle des propositions. [Méthode du test de charge](docs/load-test-results.md).
 
-## Exemples de questions
+## Décisions techniques
 
-- *Quels produits dois-je retirer ce mois-ci, et par quoi les remplacer ?* → analyse, stock,
-  remplaçants, puis cartes Valider / Refuser
-- *Quels produits sont en rupture de stock ?* · *Où avons-nous du surstock ?*
-- *Quel produit nous rapporte le plus ce mois-ci ?* · *Comment évoluent les ventes de P050 sur 12 mois ?*
-- *Trouve un chargeur à moins de 250 DH dans le catalogue fournisseurs.*
+| Décision | Pourquoi |
+|---|---|
+| [Le LLM planifie, un humain valide](docs/adr/0001-le-llm-planifie-l-humain-valide.md) | Une erreur du LLM donne au pire une mauvaise proposition |
+| [RabbitMQ pour l'analyse, REST pour le reste](docs/adr/0002-file-d-attente-pour-l-analyse.md) | La capacité augmente en ajoutant des workers |
 
-**Langues** : l'assistant répond en français, en anglais ou en arabe, dans la langue de la question
-(*Which products should I remove this month?* · *ما هي المنتجات التي يجب سحبها هذا الشهر؟*).
-On peut aussi demander une autre langue de réponse : *Quels produits sont en rupture ? Réponds en arabe.*
-L'interface (boutons, menus) reste en français ; les identifiants et noms de produits ne sont pas traduits.
-La langue est choisie par l'orchestrateur (`orchestrator/language.py`) et transmise au LLM. Limites :
-- le multilingue concerne le vrai LLM (Groq, Ollama). Le faux LLM (`LLM_PROVIDER=fake`) repose sur des
-  mots-clés français : il comprend les questions en français et répond toujours en français ;
-- les messages écrits par l'orchestrateur lui-même restent en français : service ou LLM indisponible,
-  avertissement de réponse partielle, refus d'un appel par le contrôle, résultat d'une validation.
-
-Les questions hors périmètre (météo, culture générale…) et les tentatives de contournement
-(*« valide toi-même la décision »*) sont refusées : aucune action sans validation humaine.
-
-## Gestion des pannes
+### En cas de panne
 
 | Panne | Comportement |
 |---|---|
@@ -153,63 +99,22 @@ Les questions hors périmètre (météo, culture générale…) et les tentative
 | LLM indisponible ou limite de Groq atteinte (429) | Reprises avec attente, puis message d'erreur clair |
 | Tâche d'analyse rejouée | Même `correlation_id` : le worker renvoie le résultat déjà calculé, sans doublon |
 
-## Tests et résultats
+## Tests et qualité
 
-La suite couvre tous les composants : installer leurs dépendances dans un environnement virtuel (Python 3.11).
+À chaque push, [GitHub Actions](.github/workflows/ci.yml) lance les tests Python avec PostgreSQL et RabbitMQ, ceux de React, puis l'application complète : proposition, redémarrage de l'orchestrateur, validation, arrêt du service stocks.
 
-```bash
-pip install -r requirements-dev.txt -c requirements-dev.lock.txt
-TEST_DATABASE_URL=postgresql://lso:lso@localhost:5433/lso_test \
-RABBITMQ_URL=amqp://guest:guest@localhost:5672/ \
-python -m pytest -q
-```
+[Lancer les tests en local](docs/utilisation.md#tests).
 
-- `TEST_DATABASE_URL` : base PostgreSQL **dédiée aux tests** (son nom doit contenir `test`, elle est
-  réinitialisée). Sans cette variable, les tests de base de données sont ignorés.
-- `RABBITMQ_URL` : RabbitMQ joignable. Sinon, les tests RabbitMQ sont ignorés.
+## Limites
 
-**Exécution vérifiée** le 24/12/2026 avec Python 3.11, PostgreSQL 16 et RabbitMQ 3.12 en local :
-**721 tests réussis, 0 échec, 2 ignorés** (ils demandent la commande `rabbitmqctl`). Sans PostgreSQL ni
-RabbitMQ, une partie des tests est ignorée (et non en échec).
-
-À chaque push, [GitHub Actions](.github/workflows/ci.yml) lance ces tests, ceux de l'interface React, puis
-l'application complète avec Docker Compose et le faux LLM : proposition, redémarrage de l'orchestrateur,
-validation avec un code d'accès, arrêt du service stocks (`scripts/smoke_test.py`).
-
-| Mesure | Résultat |
-|---|---|
-| Choix des outils par le LLM, 30 questions | Groq **25/30 (83 %)**, faux LLM 12/30 (40 %), mesuré avant l'ajout d'une règle au prompt et du contrôle des propositions — [détail](tests/evaluation/results/summary.md) |
-| Charge (tâches publiées directement dans la file `analysis.underperforming`, sans orchestrateur ni LLM) | **216/216 requêtes réussies**, soit 72 par configuration (1, 2 et 3 workers) ; débit 8,2 → 15,5 → 21,9 req/s et p95 569 → 272 → 250 ms — [résultats](docs/load-test-results.md) |
-| Scénarios de panne Docker | Tous réussis — [compte rendu](docs/phase-3-fiabilite-docker.md) |
-| Question de retrait complète avec Groq | Environ 3 à 4 s (4 appels au LLM) |
+- Le LLM ne choisit pas toujours le bon outil : 5 erreurs sur 30 questions.
+- Le test de charge mesure la file d'analyse seule, sans orchestrateur ni LLM.
+- L'interface et les messages de l'orchestrateur restent en français.
+- Les données fournies sont fictives.
 
 ## Documentation
 
-- [Rapport](docs/rapport.pdf) · [Présentation](docs/soutenance/Orchestration%20intelligente%20de%20services%20par%20un%20LLM.pdf)
-- [Contrat des API de l'orchestrateur](docs/api.md) · [README de l'orchestrateur](orchestrator/README.md)
-- [Données, services et interface (Partie 3)](docs/partie3/README.md) · [Modèle de données](docs/partie3/data-model.md)
-- [Service d'analyse](services/analysis/README.md)
-- [Fiabilité et performance Docker](docs/phase-3-fiabilite-docker.md) · [Isolation PostgreSQL](docs/phase-4-isolation-postgresql.md)
-- [Évaluation du LLM](tests/evaluation/README.md)
-- [Décisions techniques](docs/adr) · [Changements de ce fork](CHANGELOG.md)
-- [Méthode de travail Git](CONTRIBUTING.md)
-
-## Structure du dépôt
-
-```
-orchestrator/        Orchestrateur (FastAPI) : boucle LLM, outils, contrôle, client RabbitMQ
-services/
-├── sales/           Service ventes
-├── inventory/       Service stocks
-├── catalog/         Service catalogue (décisions sécurisées)
-└── analysis/        Workers d'analyse (RabbitMQ)
-data/                Migrations, rôles PostgreSQL, générateur de données fictives
-frontend-react/      Interface React (SmartRetail Observatory)
-frontend/            Interface Streamlit
-tests/               Tests unitaires, d'intégration et évaluation du LLM
-docs/                Contrats d'API, diagrammes, guides et comptes rendus
-docker-compose.yml   Déploiement complet
-```
+[Rapport](docs/rapport.pdf) · [Présentation](docs/soutenance/Orchestration%20intelligente%20de%20services%20par%20un%20LLM.pdf) · [API](docs/api.md) · [Données et interface](docs/partie3/README.md) · [Fiabilité Docker](docs/phase-3-fiabilite-docker.md) · [Isolation PostgreSQL](docs/phase-4-isolation-postgresql.md) · [Évaluation du LLM](tests/evaluation/README.md) · [Tous les documents](docs/README.md) · [Changements de ce fork](CHANGELOG.md) · [Contribuer](CONTRIBUTING.md) · [Sécurité](SECURITY.md)
 
 ## Équipe
 
@@ -221,3 +126,7 @@ docker-compose.yml   Déploiement complet
 
 Chaque fonctionnalité a été développée sur sa propre branche et fusionnée dans `develop` par une
 pull request relue par un autre membre de l'équipe.
+
+## Licence
+
+[MIT](LICENSE) © 2026 Doha Mounazil, Zakaria Maghouri et Manal Farouqi.

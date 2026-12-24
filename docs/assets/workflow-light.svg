@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 392" role="img" aria-labelledby="t d">
+<title id="t">D&#x27;une question à une décision validée</title><desc id="d">Le responsable pose une question. L&#x27;orchestrateur la transmet au LLM, contrôle les outils demandés, interroge les services et les workers, puis présente une proposition que le responsable valide ou refuse.</desc>
+<style>text{font-family:-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;fill:#18202B}.d{fill:#4F5B6B}.h,.p,.e{opacity:0;animation:14.4s infinite both}.r{opacity:0}
+@media (prefers-reduced-motion:reduce){.h,.p,.e{animation:none!important}.r{opacity:1}}
+@keyframes h0{0%,1.00%{opacity:0}2.50%,11.75%{opacity:1}13.25%,100%{opacity:0}}#h0{animation-name:h0}
+@keyframes e0{0%,0.00%{opacity:0}1.50%,11.25%{opacity:1}12.50%,100%{opacity:0}}#e0{animation-name:e0}
+@keyframes h1{0%,18.12%{opacity:0}19.62%,24.25%{opacity:1}25.75%,100%{opacity:0}}#h1{animation-name:h1}
+@keyframes e1{0%,12.50%{opacity:0}14.00%,23.75%{opacity:1}25.00%,100%{opacity:0}}#e1{animation-name:e1}
+@keyframes p1{0%,12.50%{opacity:0;transform:translate(480px,132px)}13.12%{opacity:1;transform:translate(480px,132px)}14.44%{opacity:1;transform:translate(480px,62px)}18.50%{opacity:1;transform:translate(697px,62px)}19.25%,100%{opacity:0;transform:translate(697px,62px)}}#p1{animation-name:p1;animation-timing-function:linear}
+@keyframes h2{0%,30.62%{opacity:0}32.12%,36.75%{opacity:1}38.25%,100%{opacity:0}}#h2{animation-name:h2}
+@keyframes e2{0%,25.00%{opacity:0}26.50%,36.25%{opacity:1}37.50%,100%{opacity:0}}#e2{animation-name:e2}
+@keyframes p2{0%,25.00%{opacity:0;transform:translate(697px,62px)}25.62%{opacity:1;transform:translate(697px,62px)}29.69%{opacity:1;transform:translate(480px,62px)}31.00%{opacity:1;transform:translate(480px,132px)}31.75%,100%{opacity:0;transform:translate(480px,132px)}}#p2{animation-name:p2;animation-timing-function:linear}
+@keyframes h3{0%,43.12%{opacity:0}44.62%,49.25%{opacity:1}50.75%,100%{opacity:0}}#h3{animation-name:h3}
+@keyframes e3{0%,37.50%{opacity:0}39.00%,48.75%{opacity:1}50.00%,100%{opacity:0}}#e3{animation-name:e3}
+@keyframes p3{0%,37.50%{opacity:0;transform:translate(480px,228px)}38.12%{opacity:1;transform:translate(480px,228px)}39.44%{opacity:1;transform:translate(480px,298px)}43.50%{opacity:1;transform:translate(697px,298px)}44.25%,100%{opacity:0;transform:translate(697px,298px)}}#p3{animation-name:p3;animation-timing-function:linear}
+@keyframes h4{0%,55.62%{opacity:0}57.12%,61.75%{opacity:1}63.25%,100%{opacity:0}}#h4{animation-name:h4}
+@keyframes e4{0%,50.00%{opacity:0}51.50%,61.25%{opacity:1}62.50%,100%{opacity:0}}#e4{animation-name:e4}
+@keyframes p4{0%,50.00%{opacity:0;transform:translate(582px,180px)}50.62%{opacity:1;transform:translate(582px,180px)}56.00%{opacity:1;transform:translate(697px,180px)}56.75%,100%{opacity:0;transform:translate(697px,180px)}}#p4{animation-name:p4;animation-timing-function:linear}
+@keyframes h5{0%,68.12%{opacity:0}69.62%,74.25%{opacity:1}75.75%,100%{opacity:0}}#h5{animation-name:h5}
+@keyframes e5{0%,62.50%{opacity:0}64.00%,73.75%{opacity:1}75.00%,100%{opacity:0}}#e5{animation-name:e5}
+@keyframes p5{0%,62.50%{opacity:0;transform:translate(378px,190px)}63.12%{opacity:1;transform:translate(378px,190px)}68.50%{opacity:1;transform:translate(263px,190px)}69.25%,100%{opacity:0;transform:translate(263px,190px)}}#p5{animation-name:p5;animation-timing-function:linear}
+@keyframes h6{0%,80.62%{opacity:0}82.12%,86.75%{opacity:1}88.25%,100%{opacity:0}}#h6{animation-name:h6}
+@keyframes e6{0%,75.00%{opacity:0}76.50%,86.25%{opacity:1}87.50%,100%{opacity:0}}#e6{animation-name:e6}
+@keyframes p6{0%,75.00%{opacity:0;transform:translate(262px,172px)}75.62%{opacity:1;transform:translate(262px,172px)}81.00%{opacity:1;transform:translate(377px,172px)}81.75%,100%{opacity:0;transform:translate(377px,172px)}}#p6{animation-name:p6;animation-timing-function:linear}
+@keyframes h7{0%,93.12%{opacity:0}94.62%,99.25%{opacity:1}100.00%,100%{opacity:0}}#h7{animation-name:h7}
+@keyframes e7{0%,87.50%{opacity:0}89.00%,98.75%{opacity:1}100.00%,100%{opacity:0}}#e7{animation-name:e7}
+@keyframes p7{0%,87.50%{opacity:0;transform:translate(582px,180px)}88.12%{opacity:1;transform:translate(582px,180px)}93.50%{opacity:1;transform:translate(697px,180px)}94.25%,100%{opacity:0;transform:translate(697px,180px)}}#p7{animation-name:p7;animation-timing-function:linear}</style>
+<defs><marker id="f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M1 1 9 5 1 9" fill="none" stroke="#8C98AA" stroke-width="1.6"/></marker></defs>
+<path d="M262 172 L377 172" fill="none" stroke="#8C98AA" stroke-width="1.5" marker-end="url(#f)"/>
+<path d="M378 190 L263 190" fill="none" stroke="#8C98AA" stroke-width="1.5" marker-end="url(#f)"/>
+<path d="M582 180 L697 180" fill="none" stroke="#8C98AA" stroke-width="1.5" marker-end="url(#f)"/>
+<path d="M480 132 L480 62 L697 62" fill="none" stroke="#8C98AA" stroke-width="1.5" marker-end="url(#f)"/>
+<path d="M480 228 L480 298 L697 298" fill="none" stroke="#8C98AA" stroke-width="1.5" marker-end="url(#f)"/>
+<rect x="60" y="134" width="200" height="92" rx="8" fill="#FFFFFF" stroke="#B4640F" stroke-width="1.5"/>
+<rect x="380" y="134" width="200" height="92" rx="8" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.5"/>
+<rect x="700" y="16" width="200" height="92" rx="8" fill="#FFFFFF" stroke="#7C3AED" stroke-width="1.5"/>
+<rect x="700" y="134" width="200" height="92" rx="8" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.5"/>
+<rect x="700" y="252" width="200" height="92" rx="8" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.5"/>
+<rect id="h0" class="h" x="60" y="134" width="200" height="92" rx="8" fill="#B4640F" fill-opacity=".14" stroke="#B4640F" stroke-width="3"/>
+<rect id="h1" class="h" x="700" y="16" width="200" height="92" rx="8" fill="#7C3AED" fill-opacity=".14" stroke="#7C3AED" stroke-width="3"/>
+<circle id="p1" class="p" r="6" fill="#7C3AED"/>
+<rect id="h2" class="h" x="380" y="134" width="200" height="92" rx="8" fill="#2563EB" fill-opacity=".14" stroke="#2563EB" stroke-width="3"/>
+<circle id="p2" class="p" r="6" fill="#2563EB"/>
+<rect id="h3" class="h" x="700" y="252" width="200" height="92" rx="8" fill="#2563EB" fill-opacity=".14" stroke="#2563EB" stroke-width="3"/>
+<circle id="p3" class="p" r="6" fill="#2563EB"/>
+<rect id="h4" class="h" x="700" y="134" width="200" height="92" rx="8" fill="#2563EB" fill-opacity=".14" stroke="#2563EB" stroke-width="3"/>
+<circle id="p4" class="p" r="6" fill="#2563EB"/>
+<rect id="h5" class="h" x="60" y="134" width="200" height="92" rx="8" fill="#B4640F" fill-opacity=".14" stroke="#B4640F" stroke-width="3"/>
+<circle id="p5" class="p" r="6" fill="#B4640F"/>
+<rect id="h6" class="h" x="380" y="134" width="200" height="92" rx="8" fill="#2563EB" fill-opacity=".14" stroke="#2563EB" stroke-width="3"/>
+<circle id="p6" class="p" r="6" fill="#2563EB"/>
+<rect id="h7" class="h" x="700" y="134" width="200" height="92" rx="8" fill="#2563EB" fill-opacity=".14" stroke="#2563EB" stroke-width="3"/>
+<circle id="p7" class="p" r="6" fill="#2563EB"/>
+<g transform="translate(148.0 145) scale(1)" fill="none" stroke="#18202B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 11 2 2 4-4" /> <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /> <circle cx="9" cy="7" r="4" /></g>
+<text x="160" y="190" text-anchor="middle" font-size="16" font-weight="600">Responsable</text><text class="d" x="160" y="211" text-anchor="middle" font-size="14">décide</text>
+<g transform="translate(468.0 145) scale(1)" fill="none" stroke="#18202B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="8" height="8" x="3" y="3" rx="2" /> <path d="M7 11v4a2 2 0 0 0 2 2h4" /> <rect width="8" height="8" x="13" y="13" rx="2" /></g>
+<text x="480" y="190" text-anchor="middle" font-size="16" font-weight="600">Orchestrateur</text><text class="d" x="480" y="211" text-anchor="middle" font-size="14">contrôle chaque appel</text>
+<g transform="translate(788.0 27) scale(1)" fill="none" stroke="#18202B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 18V5" /> <path d="M15 13a4.17 4.17 0 0 1-3-4 4.17 4.17 0 0 1-3 4" /> <path d="M17.707 6.294A3 3 0 1 0 12 5a3 3 0 1 0-5.707 1.294" /> <path d="M17.996 5.125a4 4 0 0 1 2.526 5.77" /> <path d="M18 18a4 4 0 0 0 2-7.465" /> <path d="M19.967 17.482a4 4 0 1 1-7.967.517 4 4 0 1 1-7.967-.517" /> <path d="M6 18a4 4 0 0 1-2-7.465" /> <path d="M6.004 5.125a4 4 0 0 0-2.526 5.77" /></g>
+<text x="800" y="72" text-anchor="middle" font-size="16" font-weight="600">LLM</text><text class="d" x="800" y="93" text-anchor="middle" font-size="14">Groq ou Ollama</text>
+<g transform="translate(788.0 145) scale(1)" fill="none" stroke="#18202B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 21v-5a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v5" /> <path d="M17.774 10.31a1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.451 0 1.12 1.12 0 0 0-1.548 0 2.5 2.5 0 0 1-3.452 0 1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.77-3.248l2.889-4.184A2 2 0 0 1 7 2h10a2 2 0 0 1 1.653.873l2.895 4.192a2.5 2.5 0 0 1-3.774 3.244" /> <path d="M4 10.95V19a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8.05" /></g>
+<text x="800" y="190" text-anchor="middle" font-size="16" font-weight="600">Services métier</text><text class="d" x="800" y="211" text-anchor="middle" font-size="14">ventes, stocks, catalogue</text>
+<g transform="translate(788.0 263) scale(1)" fill="none" stroke="#18202B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20v2" /> <path d="M12 2v2" /> <path d="M17 20v2" /> <path d="M17 2v2" /> <path d="M2 12h2" /> <path d="M2 17h2" /> <path d="M2 7h2" /> <path d="M20 12h2" /> <path d="M20 17h2" /> <path d="M20 7h2" /> <path d="M7 20v2" /> <path d="M7 2v2" /> <rect x="4" y="4" width="16" height="16" rx="2" /> <rect x="8" y="8" width="8" height="8" rx="1" /></g>
+<text x="800" y="308" text-anchor="middle" font-size="16" font-weight="600">Workers</text><text class="d" x="800" y="329" text-anchor="middle" font-size="14">analyse, RabbitMQ</text>
+<text id="e0" class="e" x="480" y="374" text-anchor="middle" font-size="16"><tspan font-weight="600">1/8</tspan><tspan dx="10">« Quels produits dois-je retirer ce mois-ci ? »</tspan></text>
+<text id="e1" class="e" x="480" y="374" text-anchor="middle" font-size="16"><tspan font-weight="600">2/8</tspan><tspan dx="10">L&#x27;orchestrateur transmet la question au LLM</tspan></text>
+<text id="e2" class="e" x="480" y="374" text-anchor="middle" font-size="16"><tspan font-weight="600">3/8</tspan><tspan dx="10">Le LLM demande un outil : l&#x27;orchestrateur vérifie qu&#x27;il est autorisé</tspan></text>
+<text id="e3" class="e" x="480" y="374" text-anchor="middle" font-size="16"><tspan font-weight="600">4/8</tspan><tspan dx="10">L&#x27;analyse part dans une file, un worker libre la prend</tspan></text>
+<text id="e4" class="e" x="480" y="374" text-anchor="middle" font-size="16"><tspan font-weight="600">5/8</tspan><tspan dx="10">Ventes, stocks et catalogue répondent en REST</tspan></text>
+<text id="e5" class="e" x="480" y="374" text-anchor="middle" font-size="16"><tspan font-weight="600">6/8</tspan><tspan dx="10">Une proposition arrive : rien n&#x27;est décidé</tspan></text>
+<text id="e6" class="e" x="480" y="374" text-anchor="middle" font-size="16"><tspan font-weight="600">7/8</tspan><tspan dx="10">Le responsable valide ou refuse, avec son code d&#x27;accès</tspan></text>
+<text id="e7" class="e" x="480" y="374" text-anchor="middle" font-size="16"><tspan font-weight="600">8/8</tspan><tspan dx="10">La décision est enregistrée dans le catalogue, avec son auteur</tspan></text>
+<text class="r d" x="480" y="374" text-anchor="middle" font-size="16">D&#x27;une question à une décision validée</text>
+</svg>

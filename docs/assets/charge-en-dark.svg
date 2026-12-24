@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 242" role="img" aria-label="Three workers handle 2.7 times more analyses than one"><style>text{font-family:-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;fill:#F0F3F8}.d{fill:#A9B4C4}</style>
+<text x="0" y="22" font-size="19" font-weight="600">Three workers handle 2.7 times more analyses than one</text><text class="d" x="0" y="45" font-size="15">Load test by Zakaria Maghouri: 216 requests out of 216 succeeded</text>
+<text x="0" y="76" font-size="15" font-weight="600">Throughput, requests per second</text>
+<text class="d" x="88" y="105" text-anchor="end" font-size="15">1 worker</text>
+<path d="M100 90h97.9a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4h-97.9z" fill="#60A5FA"/><text x="210.9" y="104" font-size="15" font-weight="600">8.2</text>
+<text class="d" x="88" y="145" text-anchor="end" font-size="15">2 workers</text>
+<path d="M100 130h188.7a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4h-188.7z" fill="#60A5FA"/><text x="301.7" y="144" font-size="15" font-weight="600">15.5</text>
+<text class="d" x="88" y="185" text-anchor="end" font-size="15">3 workers</text>
+<path d="M100 170h268.8a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4h-268.8z" fill="#60A5FA"/><text x="381.8" y="184" font-size="15" font-weight="600">21.9</text>
+<path d="M100 84V198" stroke="#3D4656"/>
+<text x="500" y="76" font-size="15" font-weight="600">p95 latency, milliseconds</text>
+<text class="d" x="588" y="105" text-anchor="end" font-size="15">1 worker</text>
+<path d="M600 90h269.4a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4h-269.4z" fill="#60A5FA"/><text x="882.4" y="104" font-size="15" font-weight="600">569</text>
+<text class="d" x="588" y="145" text-anchor="end" font-size="15">2 workers</text>
+<path d="M600 130h126.9a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4h-126.9z" fill="#60A5FA"/><text x="739.9" y="144" font-size="15" font-weight="600">272</text>
+<text class="d" x="588" y="185" text-anchor="end" font-size="15">3 workers</text>
+<path d="M600 170h116.2a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4h-116.2z" fill="#60A5FA"/><text x="729.2" y="184" font-size="15" font-weight="600">250</text>
+<path d="M600 84V198" stroke="#3D4656"/>
+<text class="d" x="0" y="234" font-size="14">72 requests per configuration, 4 at a time, sent straight to the analysis queue, without orchestrator or LLM.</text>
+</svg>
