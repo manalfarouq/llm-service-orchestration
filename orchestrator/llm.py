@@ -210,18 +210,10 @@ class OpenAICompatibleLLM:
                                  f"{payload.get(self._max_tokens_key, 'sans limite')} jetons atteinte) ; "
                                  "augmenter LLM_MAX_TOKENS")
 
-        usage = body.get("usage") or {}
+        usage = (body.get("usage") if isinstance(body, dict) else None) or {}
         log.info("%s : étape LLM en %.1f s (%s jetons en entrée, %s en sortie)", self.name,
                  time.perf_counter() - t0, usage.get("prompt_tokens", "?"), usage.get("completion_tokens", "?"))
-        msg = body["choices"][0]["message"]
-        calls = []
-        for c in msg.get("tool_calls") or []:
-            try:
-                args = json.loads(c["function"].get("arguments") or "{}")
-            except json.JSONDecodeError:
-                args = {"_invalid_json": c["function"].get("arguments")}
-            calls.append(ToolCall(id=c["id"], name=c["function"]["name"], args=args))
-        return LLMStep(tool_calls=calls, text=msg.get("content"))
+        return _parse_step(self.name, body)
 
     async def _post(self, payload: dict) -> dict:
         """Un appel au LLM, avec reprises sur coupure réseau, 429 (limite Groq) et 5xx."""
@@ -254,13 +246,40 @@ class OpenAICompatibleLLM:
         if resp.status_code >= 400:
             log.error("%s : HTTP %d définitif : %s", self.name, resp.status_code, resp.text[:800])
             raise LLMUnavailable(f"{self.name} : HTTP {resp.status_code} {resp.text[:200]}")
-        return resp.json()
+        try:
+            return resp.json()
+        except ValueError as e:
+            raise LLMUnavailable(f"{self.name} : réponse illisible (JSON attendu)") from e
+
+
+def _parse_step(name: str, body: dict) -> LLMStep:
+    """Réponse du modèle → étape. Une réponse hors contrat lève LLMUnavailable, jamais une erreur 500."""
+    try:
+        msg = body["choices"][0]["message"]
+        calls = [ToolCall(id=c["id"], name=c["function"]["name"], args=_tool_args(c["function"].get("arguments")))
+                 for c in msg.get("tool_calls") or []]
+        text = msg.get("content")
+    except (KeyError, IndexError, TypeError, AttributeError) as e:
+        raise LLMUnavailable(f"{name} : réponse hors contrat") from e
+    if not calls and not (isinstance(text, str) and text.strip()):
+        raise LLMUnavailable(f"{name} : réponse vide")
+    return LLMStep(tool_calls=calls, text=text)
+
+
+def _tool_args(raw: str | None) -> dict:
+    """Arguments proposés par le modèle. S'ils ne forment pas un objet JSON, ils sont rangés dans un champ
+    inconnu : le contrôle des arguments refuse l'appel et le modèle peut se corriger."""
+    try:
+        args = json.loads(raw or "{}")
+    except (json.JSONDecodeError, TypeError):
+        args = None
+    return args if isinstance(args, dict) else {"_invalid_json": raw}
 
 
 def _finish_reason(body: dict) -> str | None:
     try:
         return body["choices"][0].get("finish_reason")
-    except (KeyError, IndexError, TypeError):
+    except (KeyError, IndexError, TypeError, AttributeError):
         return None
 
 
