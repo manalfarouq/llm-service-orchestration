@@ -1,0 +1,11 @@
+# Dépendances de tous les composants et des tests. Versions exactes : requirements-dev.lock.txt.
+#   pip install -r requirements-dev.txt -c requirements-dev.lock.txt
+-r orchestrator/requirements.txt
+-r frontend/requirements.txt
+-r data/requirements.txt
+-r services/sales/requirements.txt
+-r services/inventory/requirements.txt
+-r services/catalog/requirements.txt
+-r services/analysis/requirements.txt
+pytest
+ruff

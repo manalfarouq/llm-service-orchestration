@@ -1,0 +1,103 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: Tests Python (PostgreSQL et RabbitMQ réels)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: lso
+          POSTGRES_PASSWORD: lso
+          POSTGRES_DB: lso_test
+        ports: ["5433:5432"]
+        options: >-
+          --health-cmd "pg_isready -U lso -d lso_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+      rabbitmq:
+        image: rabbitmq:3.12
+        ports: ["5672:5672"]
+        options: >-
+          --health-cmd "rabbitmq-diagnostics -q check_port_connectivity"
+          --health-interval 5s --health-timeout 10s --health-retries 12
+    env:
+      TEST_DATABASE_URL: postgresql://lso:lso@localhost:5433/lso_test
+      RABBITMQ_URL: amqp://guest:guest@localhost:5672/
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements-dev.lock.txt
+      - run: pip install -r requirements-dev.txt -c requirements-dev.lock.txt
+      - name: Erreurs de code (ruff)
+        run: ruff check --select E9,F orchestrator services frontend scripts tests data
+      - run: python -m pytest -q -rs
+
+  react:
+    name: Interface React
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend-react
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend-react/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+
+  compose:
+    name: Application complète (Docker Compose, faux LLM)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: Configuration jetable
+        run: |
+          token=$(openssl rand -hex 24)
+          code=$(openssl rand -hex 16)
+          echo "::add-mask::$token"
+          echo "::add-mask::$code"
+          {
+            for role in POSTGRES MIGRATE SALES INVENTORY CATALOG ANALYSIS; do
+              echo "LSO_${role}_PASSWORD=$(openssl rand -hex 24)"
+            done
+            echo "LLM_PROVIDER=fake"
+            echo "CATALOG_TOKEN=$token"
+            echo "CATALOG_SERVICE_TOKENS=orchestrator:$token"
+            echo "DECIDER_TOKENS=CI:$code"
+          } > .env
+          echo "SMOKE_DECIDER_CODE=$code" >> "$GITHUB_ENV"
+      - run: docker compose up -d --build --wait --wait-timeout 300 --scale analysis=2
+      - name: Proposer, redémarrer l'orchestrateur, valider
+        run: |
+          python3 scripts/smoke_test.py propose
+          docker compose restart orchestrator
+          python3 scripts/smoke_test.py decide
+      - name: Service stocks arrêté, réponse partielle
+        run: |
+          docker compose stop inventory
+          python3 scripts/smoke_test.py inventory-down
+      - name: Journaux
+        if: failure()
+        run: docker compose ps -a && docker compose logs --tail 200
