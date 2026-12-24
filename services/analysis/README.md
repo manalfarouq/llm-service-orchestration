@@ -78,6 +78,11 @@ Paramètres :
 
 Le service récupère les données de ventes, les niveaux de stock, identifie les produits peu performants et enregistre les résultats dans PostgreSQL.
 
+- `score` : baisse moyenne du produit en %, de 0 (stable) à 100 (plus aucune vente). C'est la moyenne de
+  `trend_6m` et de `revenue_change`, deux ratios fournis par le service Sales (-0.5 = -50 %).
+- `stock_available` : `false` si le service Inventory est en panne ou ne répond pas en 1,5 s. L'analyse
+  continue alors sans le stock (champs `null`).
+
 ### 2. Recherche de produits de remplacement
 
 Paramètres :
@@ -179,7 +184,7 @@ Le fichier `test_analyzer.py` permet de tester la logique d'analyse avec des don
 Exécuter le test depuis la racine du projet :
 
 ```bash
-python -m services.analysis.test_analyzer
+python -m pytest services/analysis
 ```
 
 ### Résultat du test
@@ -199,12 +204,14 @@ Exemple du résultat obtenu :
   "operation": "find_underperforming_products",
   "period_months": 6,
   "total_found": 1,
+  "stock_available": true,
   "items": [
     {
       "product_id": "P001",
       "name": "Test Product",
       "category": "Electronics",
-      "revenue_change": -15.5,
+      "revenue_change": -0.6,
+      "score": 50.0,
       "stock": {
         "quantity": 20,
         "available": 15,

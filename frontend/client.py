@@ -61,10 +61,12 @@ class Orchestrator:
     def pending_actions(self) -> list[dict]:
         return self._call("GET", "/actions/pending")
 
-    def decide(self, action_id: str, approved: bool, decided_by: str) -> dict:
-        """decided_by : nom déclaré par le responsable dans l'interface (contrat de l'orchestrateur)."""
+    def decide(self, action_id: str, approved: bool, access_code: str) -> dict:
+        """access_code : code personnel du responsable ; l'orchestrateur en déduit le nom enregistré."""
+        if not (access_code.isascii() and access_code.isprintable()):  # impossible dans un en-tête HTTP
+            raise ApiError(401, "code d'accès absent ou inconnu")
         return self._call("POST", f"/actions/{action_id}/decision", timeout=settings.decision_timeout,
-                          json={"approved": approved, "decided_by": decided_by})
+                          json={"approved": approved}, headers={"Authorization": f"Bearer {access_code}"})
 
     def health(self) -> dict:
         return self._call("GET", "/health")

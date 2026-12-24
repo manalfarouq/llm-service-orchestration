@@ -10,7 +10,7 @@ import time
 import aio_pika
 import pytest
 
-from orchestrator import agent, executor, rpc
+from orchestrator import agent, executor, proposals, rpc
 from orchestrator.config import settings
 from orchestrator.tools import TOOLS
 
@@ -201,6 +201,10 @@ def test_chat_end_to_end_through_rabbitmq(monkeypatch):
     monkeypatch.setattr(settings, "max_retries", 0)
     monkeypatch.setitem(settings.service_urls, "inventory", "http://127.0.0.1:9")  # port fermé
 
+    async def saved(action):  # catalogue hors de ce test
+        return None
+    monkeypatch.setattr(proposals, "submit", saved)
+
     async def scenario():
         worker = await FakeWorker("w1", contract).start()
         try:
@@ -208,7 +212,6 @@ def test_chat_end_to_end_through_rabbitmq(monkeypatch):
         finally:
             await worker.stop()
     res = run(scenario())
-    agent.PENDING.clear()
     assert [(t.tool, t.status) for t in res.trace] == [
         ("find_underperforming_products", "ok"), ("get_stock_levels", "failed"),
         ("find_replacements", "ok"), ("record_decision", "pending_validation")]

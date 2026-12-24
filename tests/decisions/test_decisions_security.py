@@ -279,7 +279,7 @@ def test_transition_replay_by_another_client_is_a_conflict(client):
     assert r.status_code == 409
 
 
-def test_legacy_mode_rejects_unknown_fields(client, reference_db, legacy):
+def test_legacy_mode_rejects_a_second_verdict_field(client, reference_db, legacy):
     r = client.post("/decisions", json={**LEGACY_BODY, "approved": True, "status": "refused"})
     assert r.status_code == 422 and rows(reference_db) == []
 

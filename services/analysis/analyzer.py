@@ -1,4 +1,5 @@
 
+import asyncio
 import hashlib
 import json
 
@@ -11,6 +12,38 @@ from services.analysis.clients import (
 )
 from services.analysis.database import engine
 from sqlalchemy import text
+
+
+# Le stock complète l'analyse sans la conditionner : au-delà de ce délai, elle continue sans lui.
+# Il laisse le temps de répondre avant PROCESS_TIMEOUT (3,5 s, analysis_worker.py).
+STOCK_TIMEOUT = 1.5
+
+
+def performance_score(trend: float, revenue_change: float) -> float:
+    """Score de baisse, de 0 (stable) à 100 (plus aucune vente).
+
+    Moyenne des deux baisses, en %. Les évolutions reçues du service ventes sont des RATIOS :
+    -0.5 signifie -50 %.
+    """
+    decline = -(trend + revenue_change) / 2 * 100
+    return round(min(100.0, max(0.0, decline)), 2)
+
+
+async def _stock_by_product(product_ids: list[str], client: httpx.AsyncClient) -> dict | None:
+    """Stock par produit, ou None si le service stocks est en panne ou trop lent."""
+    if not product_ids:
+        return {}
+    try:
+        stock = await asyncio.wait_for(get_stock_levels(product_ids, client=client), timeout=STOCK_TIMEOUT)
+    except (httpx.TransportError, asyncio.TimeoutError) as error:
+        print("Inventory unavailable, analysis continues without stock:", type(error).__name__)
+        return None
+    except httpx.HTTPStatusError as error:
+        if error.response.status_code < 500:
+            raise  # refus 4xx : erreur de notre demande, pas une panne
+        print("Inventory unavailable, analysis continues without stock: HTTP", error.response.status_code)
+        return None
+    return {item["product_id"]: item for item in stock["items"] if isinstance(item, dict) and item.get("product_id")}
 
 
 def _cached_response(connection, correlation_id, fingerprint):
@@ -34,7 +67,7 @@ async def find_underperforming_products(
 ) -> dict:
     """
     Identify products with declining sales performance,
-    calculate a temporary performance score,
+    calculate a performance score,
     and save analysis results in PostgreSQL.
     """
 
@@ -68,43 +101,13 @@ async def find_underperforming_products(
                 "Invalid response from Sales service: items must be a list"
             )
 
-        # 3. Retrieve stock data in batches of 50
+        # 3. Retrieve stock data (optional: the analysis continues without it)
         product_ids = list(dict.fromkeys(
             item["product_id"]
             for item in sales_items
             if isinstance(item, dict) and item.get("product_id")
         ))
-
-        stock_by_product = {}
-        batch_size = 50
-
-        for start in range(0, len(product_ids), batch_size):
-            batch = product_ids[start:start + batch_size]
-
-            stock_data = await get_stock_levels(batch, client=client)
-
-            if not isinstance(stock_data, dict):
-                raise ValueError("Invalid response from Inventory service")
-
-            stock_items = stock_data.get("items", [])
-
-            if not isinstance(stock_items, list):
-                raise ValueError(
-                    "Invalid response from Inventory service: "
-                    "items must be a list"
-                )
-
-            stock_by_product.update({
-                item["product_id"]: item
-                for item in stock_items
-                if isinstance(item, dict) and item.get("product_id")
-            })
-
-            print(
-                f"Inventory batch processed: "
-                f"{min(start + batch_size, len(product_ids))}"
-                f"/{len(product_ids)} products"
-            )
+        stock_by_product = await _stock_by_product(product_ids, client)
 
     # 4. Identify underperforming products and calculate score
     underperforming = []
@@ -129,13 +132,7 @@ async def find_underperforming_products(
 
         if trend < 0 and revenue_change < 0:
 
-            stock = stock_by_product.get(product_id, {})
-
-            # Temporary performance score (0 to 100)
-            score = min(
-                100,
-                max(0, 50 - (0.5 * trend) - (0.5 * revenue_change))
-            )
+            stock = (stock_by_product or {}).get(product_id, {})
 
             underperforming.append({
                 "product_id": product_id,
@@ -146,7 +143,7 @@ async def find_underperforming_products(
                 "margin_rate": product.get("margin_rate"),
                 "trend_6m": trend,
                 "revenue_change": revenue_change,
-                "score": round(score, 2),
+                "score": performance_score(trend, revenue_change),
                 "stock": {
                     "quantity": stock.get("quantity"),
                     "available": stock.get("available"),
@@ -168,6 +165,7 @@ async def find_underperforming_products(
         "operation": "find_underperforming_products",
         "period_months": period_months,
         "total_found": len(underperforming),
+        "stock_available": stock_by_product is not None,
         "items": selected_products,
     }
 

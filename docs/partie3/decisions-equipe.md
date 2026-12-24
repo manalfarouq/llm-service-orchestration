@@ -89,7 +89,7 @@ L'orchestrateur et son contrat n'ont **pas** été modifiés par la Partie 3. Co
 |---|---|---|---|
 | 1 | Le texte du faux LLM écrit « € » alors que les données sont en `MAD`. Observé : « Écouteurs Bluetooth (S104, 24.0 €) » en mode simulé | `orchestrator/llm.py:149` (le symbole n'apparaît qu'ici ; les prix des mocks sont « en euros » par la convention de `docs/api.md`) | Utiliser le champ `currency` renvoyé par les services (D-1) |
 | 2 | Le faux LLM formate `quantity` et `coverage_days` sans gérer `null` : « stock None (None j) » possible ; `trend_6m` nul lève une `TypeError` | `orchestrator/llm.py:142-143` | Afficher « non disponible » quand la valeur est `null` |
-| 3 | Les propositions en attente vivent dans la mémoire du processus (`PENDING`) : perdues au redémarrage | `orchestrator/agent.py` | Option : créer la proposition dans le catalogue avec `decision: pending`, puis `/approve` ou `/refuse` |
+| 3 | **Résolu** : les propositions en attente sont créées dans le catalogue avec `decision: pending`, puis `/approve` ou `/refuse` ; elles survivent à un redémarrage | `orchestrator/proposals.py` | — |
 | 4 | **Résolu** : `docs/api.md` renvoie désormais à [api.md](api.md) comme référence des routes des services (devise par ligne, codes d'erreur) | `docs/api.md` | — |
 | 5 | Le service des ventes répond `409` quand le périmètre mélange des devises | outil `get_sales_summary` | Traiter ce `409` comme une erreur métier lisible, pas comme une panne |
 | 6 | Le catalogue en mode legacy rejette (`401`) tout appel de l'orchestrateur actuel, qui envoie toujours `decision`, `decided_by` et `Idempotency-Key` | contrat D-3 | Ne jamais activer le mode legacy ; `CATALOG_TOKEN` doit valoir le jeton `orchestrator:<jeton>` du catalogue |

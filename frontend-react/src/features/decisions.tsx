@@ -1,7 +1,7 @@
 import { useEffect, useId, useState, useSyncExternalStore } from "react";
 import { ArrowRight, Check, ClipboardList, FileClock, RefreshCw } from "lucide-react";
 import { api, directRead, readMode } from "../lib/api";
-import { canRecheck, decide, getName, getOrigin, getResults, isBusy, reconcileQueue,
+import { canRecheck, decide, getAccessCode, getOrigin, getResults, isBusy, reconcileQueue,
   recheck, snapshot, subscribe } from "./decision-state";
 import type { DecisionRecord, Mode, PendingAction } from "./decision-state";
 import "./decisions.css";
@@ -61,7 +61,7 @@ export function DecisionCard({ action, origin }: { action: PendingAction; origin
   const [mode, setMode] = useState<Mode>(null);
   const [loading, setLoading] = useState(true);
   const [confirm, setConfirm] = useState<boolean | null>(null);
-  const [name, setName] = useState(getName);
+  const [code, setCode] = useState(getAccessCode);
   const [note, setNote] = useState("");
   const labelId = useId();
   const id = action.action_id;
@@ -77,9 +77,9 @@ export function DecisionCard({ action, origin }: { action: PendingAction; origin
   async function confirmDecision() {
     if (confirm === null) return;
     setNote("");
-    try { await decide(action, confirm, name, provenance); }
+    try { await decide(action, confirm, code, provenance); }
     catch (error) { setMode(await readMode()); setNote(errorText(error)); }
-    finally { setConfirm(null); }
+    finally { setConfirm(null); setCode(getAccessCode()); }
   }
   return <article className="decision-card panel">
     <header><div><small>Proposition <code>{id}</code></small><h3>{actionTitle(action.args.action)} un produit</h3></div>
@@ -99,9 +99,9 @@ export function DecisionCard({ action, origin }: { action: PendingAction; origin
           <button type="button" className="btn" id={labelId + "-refuse"} onClick={() => { setConfirm(false); setNote(""); }}>Refuser</button></div>
         : <form className="decision-confirm" onSubmit={event => { event.preventDefault(); void confirmDecision(); }}>
           <strong>Confirmer {confirm ? "la validation" : "le refus"} de cette proposition ?</strong>
-          <label htmlFor={labelId}>Votre nom (décideur)</label>
-          <input id={labelId} className="field" autoFocus required value={name} maxLength={100} onChange={e => setName(e.target.value)} />
-          <div className="decision-actions"><button type="submit" disabled={!name.trim()} className="btn btn-primary">
+          <label htmlFor={labelId}>Votre code d’accès</label>
+          <input id={labelId} className="field" type="password" autoComplete="off" autoFocus required value={code} maxLength={200} onChange={e => setCode(e.target.value)} />
+          <div className="decision-actions"><button type="submit" disabled={!code.trim()} className="btn btn-primary">
             Confirmer {confirm ? "la validation" : "le refus"}</button>
             <button type="button" className="btn" onClick={() => { setConfirm(null); requestAnimationFrame(() => document.getElementById(labelId + (confirm ? "-approve" : "-refuse"))?.focus()); }}>Annuler</button></div>
         </form>}
@@ -153,14 +153,14 @@ function History({ refresh }: { refresh: number }) {
       {Object.entries(statusLabels).map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select></label></header>
     {loading ? <p role="status">Lecture du catalogue…</p> : error ? <p className="notice" role="status">{error}</p>
       : records.length === 0 ? <p className="muted">Aucune décision pour ce filtre.</p>
-      : <div className="decision-table"><table><thead><tr>{["Décision", "Produit", "Action", "Statut", "Décideur déclaré", "Date"].map(t => <th key={t}>{t}</th>)}</tr></thead>
+      : <div className="decision-table"><table><thead><tr>{["Décision", "Produit", "Action", "Statut", "Décideur", "Date"].map(t => <th key={t}>{t}</th>)}</tr></thead>
         <tbody>{records.map(d => <tr key={d.decision_id}><td><button className="btn" aria-label={`Ouvrir le journal de la décision ${d.decision_id}`}
           onClick={() => select(d.decision_id)}>N° {d.decision_id}</button></td><td>{d.product_id}</td><td>{actionTitle(d.action)}</td>
           <td>{statusLabels[d.decision_status] || d.decision_status}</td><td>{d.decided_by || "—"}</td><td>{dateText(d.created_at)}</td></tr>)}</tbody></table></div>}
     {selected !== null && !error && <div aria-live="polite" className="decision-audit"><h3>Journal de la décision n° {selected}</h3>
       {detailError ? <p>{detailError}</p> : detail?.decision_id === selected ? <>
         <p>{detail.reason}</p>{detail.replacement_id && <p>Remplacement {detail.replacement_id}</p>}
-        <p>Décideur déclaré · {detail.decided_by || "—"}<br/>Client d’enregistrement · {detail.recorded_by_client}</p>
+        <p>Décideur · {detail.decided_by || "—"}<br/>Client d’enregistrement · {detail.recorded_by_client}</p>
         <ol>{detail.events.map((event, i) => <li key={i}><strong>{statusLabels[event.from_status || ""] || "Création"} → {statusLabels[event.to_status] || event.to_status}</strong>
           <span>{dateText(event.at)} · {event.actor} · {event.client}</span>{event.note && <span>{event.note}</span>}</li>)}</ol>
       </> : <p>Lecture du journal…</p>}</div>}

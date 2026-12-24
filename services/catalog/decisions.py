@@ -268,11 +268,13 @@ def cancel(caller: Authenticated, conn: Conn, decision_id: Annotated[int, Path(g
 @router.get("/decisions", response_model=DecisionList)
 def list_decisions(conn: Conn, status: Status | None = None,
                    product_id: Annotated[str | None, Query(pattern=r"^P\d{3,5}$")] = None,
+                   idempotency_key: Annotated[str | None, Query(pattern=KEY_PATTERN)] = None,
                    limit: Annotated[int, Query(ge=1, le=500)] = 100):
     """Historique des décisions, des plus récentes aux plus anciennes."""
-    params = {"st": status, "p": product_id, "lim": limit}
+    params = {"st": status, "p": product_id, "k": idempotency_key, "lim": limit}
     where = ("WHERE (%(st)s::text IS NULL OR status = %(st)s::text) "
-             "AND (%(p)s::text IS NULL OR product_id = %(p)s::text)")
+             "AND (%(p)s::text IS NULL OR product_id = %(p)s::text) "
+             "AND (%(k)s::text IS NULL OR idempotency_key = %(k)s::text)")
     total = conn.execute(f"SELECT count(*) AS n FROM catalog.decisions {where}", params).fetchone()["n"]
     rows = conn.execute(f"SELECT {COLUMNS} FROM catalog.decisions {where} "
                         "ORDER BY created_at DESC, decision_id DESC LIMIT %(lim)s", params).fetchall()

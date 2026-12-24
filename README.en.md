@@ -71,6 +71,8 @@ Requirements: Docker Desktop (or Docker Engine) with Docker Compose V2.
      `LSO_INVENTORY_PASSWORD`, `LSO_CATALOG_PASSWORD`, `LSO_ANALYSIS_PASSWORD`), for example with
      `openssl rand -hex 24`;
    - `CATALOG_TOKEN` (at least 16 characters) and `CATALOG_SERVICE_TOKENS=orchestrator:<same token>`;
+   - `DECIDER_TOKENS=<name>:<code>`: one personal access code per manager (`openssl rand -hex 16`), entered in
+     the interface to approve or refuse. Without it the assistant answers but no decision is possible;
    - the LLM: `LLM_PROVIDER=fake` (no key, for testing) or `LLM_PROVIDER=groq` with `GROQ_API_KEY`;
    - the RabbitMQ credentials `LSO_RABBITMQ_USER` and `LSO_RABBITMQ_PASSWORD` (default `guest` / `guest`,
      change them outside a local test): they are used by the workers, the orchestrator and the management
@@ -154,7 +156,10 @@ yourself"*) are refused: no action without human approval.
 
 | Failure | Behaviour |
 |---|---|
-| Inventory or catalog service down | 2 retries, then a partial answer with a warning |
+| Inventory service down | The analysis goes on without stock levels: partial answer with a warning |
+| Catalog service down | No replacement can be found: the analysis stops with a clear message. If it goes down just before saving, the proposal is reported as not saved |
+| Orchestrator restarted | Pending proposals are kept in the catalog |
+| Empty or malformed LLM reply | Clear error message; an invalid tool call is rejected and the LLM can correct itself |
 | Sales or analysis service down | Analysis stopped, clear message, nothing made up |
 | A worker crashes mid-task | RabbitMQ gives the task to another worker |
 | RabbitMQ restarts | Workers and orchestrator reconnect automatically |
@@ -166,9 +171,7 @@ yourself"*) are refused: no action without human approval.
 The suite covers every component: install all their dependencies in a virtual environment.
 
 ```bash
-pip install -r orchestrator/requirements.txt -r frontend/requirements.txt -r data/requirements.txt \
-            -r services/sales/requirements.txt -r services/inventory/requirements.txt \
-            -r services/catalog/requirements.txt -r services/analysis/requirements.txt
+pip install -r requirements-dev.txt -c requirements-dev.lock.txt
 TEST_DATABASE_URL=postgresql://lso:lso@localhost:5433/lso_test \
 RABBITMQ_URL=amqp://guest:guest@localhost:5672/ \
 python -m pytest -q
@@ -178,13 +181,17 @@ python -m pytest -q
   reset). Without this variable, database tests are skipped.
 - `RABBITMQ_URL`: a reachable RabbitMQ. Otherwise, RabbitMQ tests are skipped.
 
-**Verified run** on 13/12/2026 on the `develop` branch, with Python 3.13, PostgreSQL 16
-and RabbitMQ 3.12 running locally: **672 tests passed, 0 failed, 0 skipped**. Without PostgreSQL and
+**Verified run** on 24/12/2026 with Python 3.11, PostgreSQL 16 and RabbitMQ 3.12 running locally:
+**721 tests passed, 0 failed, 2 skipped** (they need the `rabbitmqctl` command). Without PostgreSQL and
 RabbitMQ, some tests are skipped (not failed).
+
+On every push, [GitHub Actions](.github/workflows/ci.yml) runs these tests, the React interface tests, then the
+full application with Docker Compose and the fake LLM: proposal, orchestrator restart, approval with an access
+code, inventory service stopped (`scripts/smoke_test.py`).
 
 | Measure | Result |
 |---|---|
-| LLM tool choice, 30 questions | Groq **25/30 (83 %)**, fake LLM 12/30 (40 %) — [details](tests/evaluation/results/summary.md) |
+| LLM tool choice, 30 questions | Groq **25/30 (83 %)**, fake LLM 12/30 (40 %), measured before a prompt rule and the proposal check were added — [details](tests/evaluation/results/summary.md) |
 | Load (tasks published directly to the `analysis.underperforming` queue, without orchestrator or LLM) | **216/216 requests succeeded**, i.e. 72 per configuration (1, 2 and 3 workers); throughput 8.2 → 15.5 → 21.9 req/s and p95 569 → 272 → 250 ms — [results](docs/load-test-results.md) |
 | Docker failure scenarios | All passed — [report](docs/phase-3-fiabilite-docker.md) |
 | Full removal question with Groq | About 3 to 4 s (4 LLM calls) |

@@ -71,6 +71,8 @@ Prérequis : Docker Desktop (ou Docker Engine) avec Docker Compose V2.
      `LSO_INVENTORY_PASSWORD`, `LSO_CATALOG_PASSWORD`, `LSO_ANALYSIS_PASSWORD`), par exemple avec
      `openssl rand -hex 24` ;
    - `CATALOG_TOKEN` (au moins 16 caractères) et `CATALOG_SERVICE_TOKENS=orchestrator:<même jeton>` ;
+   - `DECIDER_TOKENS=<nom>:<code>` : un code d'accès personnel par responsable (`openssl rand -hex 16`), à saisir
+     dans l'interface pour valider ou refuser. Sans lui, l'assistant répond mais aucune décision n'est possible ;
    - le LLM : `LLM_PROVIDER=fake` (sans clé, pour tester) ou `LLM_PROVIDER=groq` avec `GROQ_API_KEY` ;
    - les identifiants RabbitMQ `LSO_RABBITMQ_USER` et `LSO_RABBITMQ_PASSWORD` (par défaut `guest` / `guest`,
      à changer en dehors d'un test local) : ils servent aux workers, à l'orchestrateur et à l'interface
@@ -152,7 +154,10 @@ Les questions hors périmètre (météo, culture générale…) et les tentative
 
 | Panne | Comportement |
 |---|---|
-| Service stocks ou catalogue indisponible | 2 reprises, puis réponse partielle avec un avertissement |
+| Service stocks indisponible | L'analyse continue sans les niveaux de stock : réponse partielle avec un avertissement |
+| Service catalogue indisponible | Pas de remplaçant possible : arrêt de l'analyse avec un message clair. S'il tombe juste avant l'enregistrement, la proposition est annoncée comme non enregistrée |
+| Orchestrateur redémarré | Les propositions en attente sont conservées dans le catalogue |
+| Réponse vide ou mal formée du LLM | Message d'erreur clair ; un appel d'outil invalide est refusé et le LLM peut se corriger |
 | Service ventes ou analyse indisponible | Arrêt de l'analyse, message clair, aucune réponse inventée |
 | Un worker tombe en pleine tâche | RabbitMQ redonne la tâche à un autre worker |
 | RabbitMQ redémarre | Les workers et l'orchestrateur se reconnectent automatiquement |
@@ -161,12 +166,10 @@ Les questions hors périmètre (météo, culture générale…) et les tentative
 
 ## Tests et résultats
 
-La suite couvre tous les composants : installer leurs dépendances dans un environnement virtuel.
+La suite couvre tous les composants : installer leurs dépendances dans un environnement virtuel (Python 3.11).
 
 ```bash
-pip install -r orchestrator/requirements.txt -r frontend/requirements.txt -r data/requirements.txt \
-            -r services/sales/requirements.txt -r services/inventory/requirements.txt \
-            -r services/catalog/requirements.txt -r services/analysis/requirements.txt
+pip install -r requirements-dev.txt -c requirements-dev.lock.txt
 TEST_DATABASE_URL=postgresql://lso:lso@localhost:5433/lso_test \
 RABBITMQ_URL=amqp://guest:guest@localhost:5672/ \
 python -m pytest -q
@@ -176,13 +179,17 @@ python -m pytest -q
   réinitialisée). Sans cette variable, les tests de base de données sont ignorés.
 - `RABBITMQ_URL` : RabbitMQ joignable. Sinon, les tests RabbitMQ sont ignorés.
 
-**Exécution vérifiée** le 13/12/2026 sur la branche `develop`, avec Python 3.13,
-PostgreSQL 16 et RabbitMQ 3.12 en local : **672 tests réussis, 0 échec, 0 ignoré**. Sans PostgreSQL ni
+**Exécution vérifiée** le 24/12/2026 avec Python 3.11, PostgreSQL 16 et RabbitMQ 3.12 en local :
+**721 tests réussis, 0 échec, 2 ignorés** (ils demandent la commande `rabbitmqctl`). Sans PostgreSQL ni
 RabbitMQ, une partie des tests est ignorée (et non en échec).
+
+À chaque push, [GitHub Actions](.github/workflows/ci.yml) lance ces tests, ceux de l'interface React, puis
+l'application complète avec Docker Compose et le faux LLM : proposition, redémarrage de l'orchestrateur,
+validation avec un code d'accès, arrêt du service stocks (`scripts/smoke_test.py`).
 
 | Mesure | Résultat |
 |---|---|
-| Choix des outils par le LLM, 30 questions | Groq **25/30 (83 %)**, faux LLM 12/30 (40 %) — [détail](tests/evaluation/results/summary.md) |
+| Choix des outils par le LLM, 30 questions | Groq **25/30 (83 %)**, faux LLM 12/30 (40 %), mesuré avant l'ajout d'une règle au prompt et du contrôle des propositions — [détail](tests/evaluation/results/summary.md) |
 | Charge (tâches publiées directement dans la file `analysis.underperforming`, sans orchestrateur ni LLM) | **216/216 requêtes réussies**, soit 72 par configuration (1, 2 et 3 workers) ; débit 8,2 → 15,5 → 21,9 req/s et p95 569 → 272 → 250 ms — [résultats](docs/load-test-results.md) |
 | Scénarios de panne Docker | Tous réussis — [compte rendu](docs/phase-3-fiabilite-docker.md) |
 | Question de retrait complète avec Groq | Environ 3 à 4 s (4 appels au LLM) |

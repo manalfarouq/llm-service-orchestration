@@ -111,17 +111,26 @@ _decisions: list[dict] = []
 REQUIRED_TOKEN: str | None = None  # les tests peuvent l'activer pour simuler un refus 401
 
 
+def reset() -> None:
+    """Oublie les décisions simulées (tests et évaluation)."""
+    _decisions.clear()
+
+
 def _reject(status: int, detail: str):
     req = httpx.Request("POST", "http://mock-catalog/decisions")
     httpx.Response(status, request=req, json={"detail": detail}).raise_for_status()
+
+
+def _check_token(headers: dict) -> None:
+    if REQUIRED_TOKEN is not None and headers.get("Authorization") != f"Bearer {REQUIRED_TOKEN}":
+        _reject(401, "jeton de service invalide")
 
 
 def record_decision(product_id: str, action: str, reason: str, replacement_id: str | None = None,
                     decision: str | None = None, decided_by: str | None = None,
                     headers: dict | None = None) -> dict:
     headers = headers or {}
-    if REQUIRED_TOKEN is not None and headers.get("Authorization") != f"Bearer {REQUIRED_TOKEN}":
-        _reject(401, "jeton de service invalide")
+    _check_token(headers)
     key = headers.get("Idempotency-Key")
     if not key:
         _reject(400, "clé d'idempotence obligatoire")
@@ -142,6 +151,35 @@ def record_decision(product_id: str, action: str, reason: str, replacement_id: s
     return d
 
 
+def list_decisions(status: str | None = None, idempotency_key: str | None = None, limit: int = 100) -> dict:
+    items = [d for d in reversed(_decisions) if status in (None, d["decision_status"])
+             and idempotency_key in (None, d["idempotency_key"])]
+    return {"items": items[:limit], "total": len(items)}
+
+
+def _transition(target: str, decision_id: int, decided_by: str, headers: dict) -> dict:
+    _check_token(headers)
+    d = next((d for d in _decisions if d["decision_id"] == decision_id), None)
+    if d is None:
+        _reject(404, f"Décision inconnue : {decision_id}")
+    if d["decision_status"] == "pending":
+        d.update(decision_status=target, decided_by=decided_by)
+        return {**d, "idempotent_replay": False}
+    if (d["decision_status"], d["decided_by"]) != (target, decided_by):
+        _reject(409, f"Transition interdite : {d['decision_status']} → {target}")
+    return {**d, "idempotent_replay": True}
+
+
+def approve_decision(decision_id: int, decided_by: str, headers: dict) -> dict:
+    return _transition("approved", decision_id, decided_by, headers)
+
+
+def refuse_decision(decision_id: int, decided_by: str, headers: dict) -> dict:
+    return _transition("refused", decision_id, decided_by, headers)
+
+
+WRITES = {"record_decision": record_decision, "approve_decision": approve_decision,
+          "refuse_decision": refuse_decision}
 HANDLERS = {
     "get_sales_summary": get_sales_summary,
     "get_sales_trend": get_sales_trend,
@@ -150,11 +188,11 @@ HANDLERS = {
     "find_underperforming_products": find_underperforming_products,
     "find_replacements": find_replacements,
     "search_supplier_catalog": search_supplier_catalog,
-    "record_decision": record_decision,
+    "list_decisions": list_decisions,
 }
 
 
 def call(name: str, args: dict, headers: dict) -> dict:
-    if name == "record_decision":
-        return record_decision(**args, headers=headers)
+    if name in WRITES:
+        return WRITES[name](**args, headers=headers)
     return HANDLERS[name](**args)

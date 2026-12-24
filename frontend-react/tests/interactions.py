@@ -38,7 +38,7 @@ def check(browser, base, width, height, theme):
 
         navigate("Décisions")
         page.get_by_role("button", name="Refuser", exact=True).click()
-        expect(page.get_by_label("Votre nom")).to_be_focused()
+        expect(page.get_by_label("Votre code d’accès")).to_be_focused()
         page.get_by_role("button", name="Annuler", exact=True).click()
         expect(page.get_by_role("button", name="Refuser", exact=True)).to_be_focused()
         page.get_by_role("button", name="Historique", exact=True).click()

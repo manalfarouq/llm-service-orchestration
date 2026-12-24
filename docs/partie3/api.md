@@ -168,7 +168,7 @@ ouvertes au réseau interne.
 |---|---|---|
 | `POST /decisions` | `{product_id, action, replacement_id?, reason, decision, decided_by?}` : `action` = `remove`, `replace`, `keep` ; `decision` **obligatoire** = `approved`, `refused`, `pending` ; `decided_by` obligatoire si `approved` ou `refused`, interdit si `pending` | `201` créée ; `200` rejeu identique (`idempotent_replay: true`) |
 | `POST /decisions/{id}/approve`, `/refuse`, `/cancel` | `{decided_by, note?}` + jeton | `200` ; rejeu d'une transition déjà faite (même cible, même décideur, même client) : `200` + `idempotent_replay` ; `404` décision inconnue ; `409` autre décideur, autre client ou état final |
-| `GET /decisions` | `status` · `product_id` · `limit` 1–500 (100) | `{items[], total}`, du plus récent au plus ancien |
+| `GET /decisions` | `status` · `product_id` · `idempotency_key` · `limit` 1–500 (100) | `{items[], total}`, du plus récent au plus ancien |
 | `GET /decisions/{id}` | — | décision + `events[]` (`from_status`, `to_status`, `actor` déclaré, `client` authentifié, `at`, `note`) |
 
 Codes d'erreur de `POST /decisions`, tous observés pendant la démonstration sauf indication :

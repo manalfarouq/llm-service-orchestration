@@ -6,8 +6,9 @@ ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
 
 COPY orchestrator/requirements.txt ./requirements.txt
+COPY orchestrator/requirements.lock.txt ./requirements.lock.txt
 
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt -c requirements.lock.txt
 
 COPY orchestrator ./orchestrator
 

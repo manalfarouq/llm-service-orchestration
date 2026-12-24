@@ -7,13 +7,16 @@ Puis ouvrir http://127.0.0.1:8000/docs
 
 import asyncio
 import logging
+from typing import Annotated
 
 import httpx
-from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel, Field
+from fastapi import Depends, FastAPI, HTTPException, Path
+from pydantic import BaseModel, ConfigDict, Field
 
-from orchestrator import agent, rpc
+from orchestrator import agent, proposals, rpc
+from orchestrator.auth import require_decider
 from orchestrator.config import settings
+from orchestrator.executor import ServiceUnavailable
 from orchestrator.tools import TOOLS
 
 # Journal lisible avec « docker compose logs orchestrator » (durée et jetons de chaque appel au LLM).
@@ -27,9 +30,10 @@ class ChatRequest(BaseModel):
 
 
 class DecisionRequest(BaseModel):
+    # Le nom du responsable vient de son code d'accès : un nom envoyé dans le corps est refusé (422).
+    model_config = ConfigDict(extra="forbid")
+
     approved: bool
-    decided_by: str = Field(..., min_length=1, max_length=100, pattern=r"\S",
-                            description="Nom du responsable qui valide ou refuse (saisi dans l'interface)")
 
 
 @app.get("/health")
@@ -37,7 +41,8 @@ def health():
     return {"status": "ok", "version": app.version, "llm": settings.llm_provider,
             "model": settings.groq_model if settings.llm_provider == "groq" else None,
             "mock_services": settings.use_mock_services,
-            "catalog_token_configured": bool(settings.catalog_token)}
+            "catalog_token_configured": bool(settings.catalog_token),
+            "deciders_configured": bool(settings.decider_tokens)}
 
 
 @app.get("/tools")
@@ -52,16 +57,20 @@ async def chat(req: ChatRequest):
     return await agent.run_chat(req.message)
 
 
-@app.get("/actions/pending", response_model=list[agent.PendingAction])
-def pending_actions():
-    return list(agent.PENDING.values())
+@app.get("/actions/pending", response_model=list[proposals.PendingAction])
+async def pending_actions():
+    try:
+        return await proposals.pending()
+    except (ServiceUnavailable, httpx.HTTPStatusError) as e:
+        raise HTTPException(503, "Catalogue indisponible : propositions en attente illisibles") from e
 
 
 @app.post("/actions/{action_id}/decision")
-async def decide(action_id: str, req: DecisionRequest):
-    res = await agent.decide(action_id, req.approved, req.decided_by.strip())
+async def decide(action_id: Annotated[str, Path(pattern=r"^[A-Za-z0-9._:-]{1,100}$")], req: DecisionRequest,
+                 decider: Annotated[str, Depends(require_decider)]):
+    res = await proposals.decide(action_id, req.approved, decider)
     if res["status"] == "not_found":
-        raise HTTPException(404, "Action inconnue ou déjà traitée")
+        raise HTTPException(404, "Action inconnue")
     return res
 
 

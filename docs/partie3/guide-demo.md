@@ -161,11 +161,11 @@ Ouvrir http://127.0.0.1:28502. Un bandeau « Mode simulé » prévient que les d
 
 1. Poser : « Quels produits dois-je retirer ce mois-ci ? ». L'orchestrateur simulé propose de
    remplacer P005 par S104. La carte affiche « Provenance : simulée (données fictives) ».
-2. Cliquer **Valider**, saisir le nom du décideur, appuyer sur Entrée, puis **Confirmer**. Sans nom, le bouton
+2. Cliquer **Valider**, saisir le code d'accès du responsable (fichier indiqué au lancement), appuyer sur Entrée, puis **Confirmer**. Sans code, le bouton
    reste désactivé.
 3. Résultat : « Décision validée, mais l'orchestrateur utilise des services simulés : rien n'a été écrit
    dans le catalogue réel (n° fictif 1). »
-4. Poser de nouveau la question, **Refuser**, nom, **Confirmer** : « Proposition refusée en mode simulé :
+4. Poser de nouveau la question, **Refuser**, code d'accès, **Confirmer** : « Proposition refusée en mode simulé :
    rien n'a été écrit dans le catalogue réel. »
 
 Contrôle réalisé : la table `catalog.decisions` contenait 4 décisions (dernier numéro 6) avant et

@@ -10,16 +10,20 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from orchestrator import agent, executor, mock_services
-from orchestrator.config import settings
+from orchestrator import agent, executor, mock_services, proposals
+from orchestrator import llm as llm_module
+from orchestrator.config import parse_decider_tokens, settings
 from orchestrator.main import app
 from orchestrator.tools import TOOLS
 
 client = TestClient(app)
+CODES = {"doha": "code-de-doha-123456", "manal": "code-de-manal-12345"}
 
 
 @pytest.fixture(autouse=True)
-def reset_settings():
+def reset_settings(monkeypatch):
+    monkeypatch.setattr(settings, "decider_tokens", CODES)
+    mock_services.reset()
     settings.llm_provider = "fake"
     settings.use_mock_services = True
     settings.fail_services = set()
@@ -30,7 +34,7 @@ def reset_settings():
     settings.use_mock_services = True
     settings.catalog_token = ""
     mock_services.REQUIRED_TOKEN = None
-    agent.PENDING.clear()
+    mock_services.reset()
 
 
 def chat(msg: str) -> dict:
@@ -55,8 +59,13 @@ def test_scenario_complet_retrait_remplacement():
     assert "validation" in res["answer"]
 
 
-def decide(action_id: str, approved: bool, decided_by: str = "doha"):
-    return client.post(f"/actions/{action_id}/decision", json={"approved": approved, "decided_by": decided_by})
+def decide(action_id: str, approved: bool, who: str = "doha"):
+    return client.post(f"/actions/{action_id}/decision", json={"approved": approved},
+                       headers={"Authorization": f"Bearer {CODES[who]}"})
+
+
+def pending_ids() -> list[str]:
+    return [a["action_id"] for a in client.get("/actions/pending").json()]
 
 
 def test_validation_humaine_accepter_puis_refuser():
@@ -65,8 +74,12 @@ def test_validation_humaine_accepter_puis_refuser():
     assert r.json()["status"] == "executed"
     assert r.json()["result"]["decision_status"] == "approved"
     assert r.json()["result"]["decided_by"] == "doha"
-    # Une action ne peut être traitée qu'une fois.
-    assert decide(action_id, True).status_code == 404
+    # Une action ne peut être traitée qu'une fois : un double clic renvoie la même décision, un autre
+    # verdict ou une autre personne reçoit un conflit.
+    assert decide(action_id, True).json()["result"]["idempotent_replay"] is True
+    assert decide(action_id, False).json()["catalog_status"] == 409
+    assert decide(action_id, True, who="manal").json()["catalog_status"] == 409
+    assert pending_ids() == []
 
     action_id = chat("Quels produits retirer ?")["pending_actions"][0]["action_id"]
     r = decide(action_id, False)
@@ -75,16 +88,45 @@ def test_validation_humaine_accepter_puis_refuser():
 
 # ---------- Contrat sécurisé du catalogue (retour de Manal, Partie 3) ----------
 
-def test_decideur_obligatoire():
+@pytest.mark.parametrize("header", [None, "Bearer", "Bearer mauvais-code-123456", f"Basic {CODES['doha']}",
+                                    "Bearer doha", b"Bearer code-\xe9-123456789012"])
+def test_code_d_acces_obligatoire(header):
     action_id = chat("Quels produits retirer ?")["pending_actions"][0]["action_id"]
-    assert client.post(f"/actions/{action_id}/decision", json={"approved": True}).status_code == 422
-    assert decide(action_id, True, decided_by="   ").status_code == 422
-    assert action_id in agent.PENDING  # rien n'a été consommé
+    r = client.post(f"/actions/{action_id}/decision", json={"approved": True},
+                    headers={"Authorization": header} if header else {})
+    assert r.status_code == 401 and r.headers["WWW-Authenticate"] == "Bearer"
+    assert pending_ids() == [action_id]  # rien n'a été décidé
+
+
+def test_sans_code_configure_aucune_decision_n_est_possible(monkeypatch):
+    monkeypatch.setattr(settings, "decider_tokens", {})
+    action_id = chat("Quels produits retirer ?")["pending_actions"][0]["action_id"]
+    assert decide(action_id, True).status_code == 401
+    assert client.get("/health").json()["deciders_configured"] is False
+
+
+def test_on_ne_peut_pas_signer_au_nom_d_un_autre():
+    """Le nom vient du code d'accès ; un nom ajouté à la requête est refusé."""
+    action_id = chat("Quels produits retirer ?")["pending_actions"][0]["action_id"]
+    r = client.post(f"/actions/{action_id}/decision", json={"approved": True, "decided_by": "Directeur"},
+                    headers={"Authorization": f"Bearer {CODES['manal']}"})
+    assert r.status_code == 422 and pending_ids() == [action_id]
+    assert decide(action_id, True, who="manal").json()["decided_by"] == "manal"
+
+
+def test_configuration_des_codes_d_acces(caplog):
+    good, other = "a" * 16, "b" * 16
+    assert parse_decider_tokens(f" doha:{good}, manal : {other} ,") == {"doha": good, "manal": other}
+    assert parse_decider_tokens("") == {}
+    assert parse_decider_tokens(f"doha:{good},doha:{other}") == {"doha": good}  # nom répété
+    assert parse_decider_tokens(f"doha:{good},manal:{good}") == {}  # code partagé : identité ambiguë
+    assert parse_decider_tokens("doha:tropcourt,sans-separateur,:" + good) == {}
+    assert "tropcourt" not in caplog.text and good not in caplog.text  # jamais de code dans les journaux
 
 
 def test_refus_enregistre_dans_le_catalogue():
     action_id = chat("Quels produits retirer ?")["pending_actions"][0]["action_id"]
-    res = decide(action_id, False, decided_by="manal").json()
+    res = decide(action_id, False, who="manal").json()
     assert res["status"] == "refused"
     assert res["result"]["decision_status"] == "refused"
     assert res["result"]["decided_by"] == "manal"
@@ -92,14 +134,13 @@ def test_refus_enregistre_dans_le_catalogue():
 
 
 def test_refus_du_catalogue_401_pas_de_500_et_proposition_gardee():
+    action_id = chat("Quels produits retirer ?")["pending_actions"][0]["action_id"]
     mock_services.REQUIRED_TOKEN = "jeton-attendu-1234567890"  # le catalogue exige un jeton
     settings.catalog_token = "mauvais-jeton-1234567890"
-    action_id = chat("Quels produits retirer ?")["pending_actions"][0]["action_id"]
     r = decide(action_id, True)
     assert r.status_code == 200
     assert r.json()["status"] == "failed" and r.json()["catalog_status"] == 401
-    pending = [a["action_id"] for a in client.get("/actions/pending").json()]
-    assert action_id in pending  # la proposition n'a pas disparu
+    assert action_id in pending_ids()  # la proposition n'a pas disparu
     # Avec le bon jeton, la même proposition passe ensuite.
     settings.catalog_token = "jeton-attendu-1234567890"
     assert decide(action_id, True).json()["status"] == "executed"
@@ -110,7 +151,18 @@ def test_panne_catalogue_proposition_gardee():
     settings.fail_services = {"catalog"}
     res = decide(action_id, True).json()
     assert res["status"] == "failed"
-    assert action_id in agent.PENDING
+    assert client.get("/actions/pending").status_code == 503  # liste inconnue, jamais présentée comme vide
+    settings.fail_services = set()
+    assert pending_ids() == [action_id]
+
+
+def test_proposition_non_enregistree_annoncee_et_jamais_proposee_a_la_validation():
+    """Le catalogue tombe : l'analyse est rendue, mais aucune proposition fantôme n'est affichée."""
+    settings.fail_services = {"catalog"}
+    res = chat("Quels produits retirer ?")
+    assert res["status"] == "partial" and res["pending_actions"] == []
+    assert res["trace"][-1]["tool"] == "record_decision" and res["trace"][-1]["status"] == "failed"
+    assert any("non enregistrée" in w for w in res["warnings"])
 
 
 def test_requete_http_envoyee_au_vrai_catalogue():
@@ -123,26 +175,24 @@ def test_requete_http_envoyee_au_vrai_catalogue():
         seen.append(request)
         if len(seen) == 1:  # première tentative : délai dépassé (réponse perdue)
             raise httpx.ReadTimeout("timeout", request=request)
-        return httpx.Response(201, json={"decision_id": 7, "decision_status": "approved", "status": "recorded"})
+        return httpx.Response(201, json={"decision_id": 7, "decision_status": "pending", "status": "recorded"})
 
     real_client = httpx.AsyncClient
     executor.httpx.AsyncClient = lambda **kw: real_client(transport=httpx.MockTransport(handler), **kw)
     try:
-        agent.PENDING["act12345"] = agent.PendingAction(
+        problem = asyncio.run(proposals.submit(proposals.PendingAction(
             action_id="act12345", tool="record_decision",
-            args={"product_id": "P005", "action": "replace", "replacement_id": "S104", "reason": "Ventes en baisse"})
-        res = asyncio.run(agent.decide("act12345", True, "doha"))
+            args={"product_id": "P005", "action": "replace", "replacement_id": "S104", "reason": "Ventes en baisse"})))
     finally:
         executor.httpx.AsyncClient = real_client
-    assert res["status"] == "executed"
+    assert problem is None
     assert len(seen) == 2
     for req in seen:
         assert req.method == "POST" and req.url.path == "/decisions"
         assert req.headers["Authorization"] == "Bearer jeton-orchestrateur-123456"
         assert req.headers["Idempotency-Key"] == "act12345"  # même clé à chaque reprise
         assert json.loads(req.content) == {"product_id": "P005", "action": "replace", "replacement_id": "S104",
-                                           "reason": "Ventes en baisse", "decision": "approved",
-                                           "decided_by": "doha"}
+                                           "reason": "Ventes en baisse", "decision": "pending"}
 
 
 def test_le_llm_ne_peut_pas_choisir_la_decision():
@@ -281,21 +331,25 @@ def test_stopped_batch_cannot_confirm_proposal(monkeypatch, limit):
 
     other = chat("Quels produits retirer ?")["pending_actions"][0]["action_id"]
     args = {"product_id": "P001", "action": "remove", "reason": "test"}
+    read = LLMStep(tool_calls=[ToolCall("seen", "get_stock_levels", {"product_ids": ["P001"]})])
     step = LLMStep(tool_calls=[ToolCall("write", "record_decision", args),
                                ToolCall("read", "get_sales_summary", {})])
-    monkeypatch.setattr(agent, "get_llm", lambda: SimpleNamespace(next_step=AsyncMock(return_value=step)))
-    monkeypatch.setattr(agent.settings, "max_tool_calls", limit)
-    monkeypatch.setattr(agent, "execute", AsyncMock(side_effect=executor.ServiceUnavailable("sales", "test", 1)))
+    monkeypatch.setattr(agent, "get_llm", lambda: SimpleNamespace(next_step=AsyncMock(side_effect=[read, step])))
+    monkeypatch.setattr(agent.settings, "max_tool_calls", limit + 1)
+    monkeypatch.setattr(agent, "execute", AsyncMock(side_effect=[
+        ({"items": [{"product_id": "P001"}]}, 1), executor.ServiceUnavailable("sales", "test", 1)]))
     class FixedID:
         hex = "abcd1234"
     monkeypatch.setattr(agent.uuid, "uuid4", FixedID)
     response = chat("test")
     assert response["status"] == "stopped"
     assert not response["pending_actions"]
-    assert set(agent.PENDING) == {other}
+    assert pending_ids() == [other]
     assert decide("abcd1234", True).status_code == 404
-    assert [entry["tool"] for entry in response["trace"]] == ["record_decision", "get_sales_summary"]
-    assert response["trace"][0]["status"] == "rejected"
+    assert [entry["tool"] for entry in response["trace"]] == \
+        ["get_stock_levels", "record_decision", "get_sales_summary"]
+    assert response["trace"][1]["status"] == "rejected"
+    assert "produit P001 absent" not in response["trace"][1]["detail"]  # rejetée par l'arrêt, pas par le contrôle 4
 
 
 def test_remplacants_de_plusieurs_produits_en_un_seul_appel():
@@ -363,3 +417,89 @@ def test_plusieurs_produits_un_identifiant_stable_par_produit(monkeypatch):
     # chaque produit garde son identifiant d'un essai à l'autre, et deux produits n'en partagent pas
     assert all(len(ids) == 1 for ids in by_product.values())
     assert by_product["P001"] != by_product["P003"]
+
+
+# --- Propositions fondées sur les résultats, conservées par le catalogue -----------------------------
+
+def _propose(monkeypatch, *before, product="P005", replacement="S104"):
+    args = {"product_id": product, "action": "replace", "replacement_id": replacement, "reason": "test"}
+    llm = ScriptedLLM([LLMStep(tool_calls=list(before)), LLMStep(tool_calls=[ToolCall("d", "record_decision", args)]),
+                       LLMStep(text="fini")])
+    monkeypatch.setattr(agent, "get_llm", lambda: llm)
+    return chat("question")
+
+
+STOCK = ToolCall("s", "get_stock_levels", {"product_ids": ["P005"]})
+FOUND = ToolCall("f", "find_replacements", {"product_id": "P005"})
+
+
+@pytest.mark.parametrize("before, product, replacement, detail", [
+    ([STOCK], "P99999", "S104", "P99999 absent des résultats"),  # produit inventé
+    ([STOCK, FOUND], "P005", "S999", "remplaçant S999 non trouvé"),  # remplaçant inventé
+    ([STOCK, FOUND], "P005", "S101", "remplaçant S101 non trouvé"),  # réel, mais d'une autre catégorie
+    ([STOCK, ToolCall("f", "find_replacements", {"product_id": "P001"})], "P005", "S101", "S101 non trouvé"),
+    ([STOCK, ToolCall("f", "search_supplier_catalog", {"category": "câbles"})], "P005", "S101", "S101 non trouvé"),
+    ([STOCK], "P005", "S104", "S104 non trouvé"),  # remplaçant jamais consulté
+])
+def test_proposition_sans_fondement_refusee(monkeypatch, before, product, replacement, detail):
+    res = _propose(monkeypatch, *before, product=product, replacement=replacement)
+    assert res["trace"][-1]["status"] == "rejected" and detail in res["trace"][-1]["detail"]
+    assert res["pending_actions"] == [] and pending_ids() == []
+
+
+@pytest.mark.parametrize("before", [
+    [FOUND],
+    [ToolCall("f", "find_replacements", {"product_ids": ["P001", "P005"]})],
+    [STOCK, ToolCall("f", "search_supplier_catalog", {"category": "écouteurs"})],
+])
+def test_proposition_fondee_acceptee(monkeypatch, before):
+    res = _propose(monkeypatch, *before)
+    assert res["trace"][-1]["status"] == "pending_validation"
+    assert pending_ids() == [res["pending_actions"][0]["action_id"]]
+
+
+def test_proposition_et_recherche_dans_la_meme_etape_refusee(monkeypatch):
+    """Le modèle propose avant d'avoir lu les résultats : rien ne fonde encore la proposition."""
+    args = {"product_id": "P005", "action": "replace", "replacement_id": "S104", "reason": "test"}
+    llm = ScriptedLLM([LLMStep(tool_calls=[FOUND, ToolCall("d", "record_decision", args)]), LLMStep(text="fini")])
+    monkeypatch.setattr(agent, "get_llm", lambda: llm)
+    res = chat("question")
+    assert [t["status"] for t in res["trace"]] == ["ok", "rejected"] and res["pending_actions"] == []
+
+
+# --- Réponses inattendues du modèle : jamais d'erreur 500 --------------------------------------------
+
+def _model_replies(monkeypatch, *replies):
+    """Faux serveur compatible OpenAI : une réponse HTTP par appel."""
+    answers = iter(replies)
+    monkeypatch.setattr(settings, "llm_provider", "ollama")
+    monkeypatch.setattr(settings, "llm_retries", 0)
+    real_client = httpx.AsyncClient
+    monkeypatch.setattr(llm_module.httpx, "AsyncClient", lambda **kw: real_client(
+        transport=httpx.MockTransport(lambda request: next(answers)), **kw))
+
+
+def _message(**message) -> httpx.Response:
+    return httpx.Response(200, json={"choices": [{"message": message}]})
+
+
+def _call(arguments) -> httpx.Response:
+    return _message(tool_calls=[{"id": "c1", "function": {"name": "get_stock_alerts", "arguments": arguments}}])
+
+
+@pytest.mark.parametrize("arguments", ["[1]", "null", "3", '"texte"', "{pas du json"])
+def test_arguments_qui_ne_sont_pas_un_objet_refuses(monkeypatch, arguments):
+    _model_replies(monkeypatch, _call(arguments), _message(content="fini"))
+    res = chat("question")
+    assert res["trace"][0]["status"] == "rejected" and res["answer"] == "fini"  # le modèle a pu se corriger
+
+
+@pytest.mark.parametrize("reply", [
+    httpx.Response(200, json={}), httpx.Response(200, json=[]), httpx.Response(200, json={"choices": []}),
+    httpx.Response(200, json={"choices": [{"message": None}]}), httpx.Response(200, text="<html>panne</html>"),
+    _message(content=None), _message(content="   "), _message(tool_calls=[{"id": "c1"}]),
+])
+def test_reponse_du_modele_hors_contrat(monkeypatch, reply):
+    _model_replies(monkeypatch, reply)
+    res = chat("question")
+    assert res["status"] == "error" and "LLM est indisponible" in res["answer"]

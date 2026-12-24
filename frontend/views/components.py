@@ -158,13 +158,13 @@ def decision_card(action: dict, key: str, origin: bool | None = None) -> None:
         else:
             st.warning("Confirmer la validation de cette proposition ?" if pending
                        else "Confirmer le refus de cette proposition ?")
-            decider = st.text_input("Votre nom (décideur)", key=f"decider_{key}", max_chars=100,
-                                    value=st.session_state.get("decider_name") or settings.default_decider).strip()
-            if not decider:
-                st.caption("Indiquez votre nom pour confirmer : il est enregistré avec la décision.")
+            code = st.text_input("Votre code d'accès", key=f"code_{key}", type="password", max_chars=200,
+                                 value=st.session_state.get("access_code", "")).strip()
+            if not code:
+                st.caption("Indiquez votre code d'accès personnel : la décision est enregistrée à votre nom.")
             c1, c2, _ = st.columns([1, 1, 3])
-            if c1.button("Confirmer", key=f"confirm_btn_{key}", type="primary", disabled=not decider):
-                st.session_state["decider_name"] = decider  # repris pour les décisions suivantes
+            if c1.button("Confirmer", key=f"confirm_btn_{key}", type="primary", disabled=not code):
+                st.session_state["access_code"] = code  # repris pour les décisions suivantes de la session
                 live = read_orchestrator_mode()  # relu au clic : le cache de 15 s ne protège pas ce moment
                 if live is None or live != origin:  # origin est connu ici ; inconnu ou différent : refus
                     if live is None:
@@ -173,8 +173,10 @@ def decision_card(action: dict, key: str, origin: bool | None = None) -> None:
                         st.session_state["_orchestrator_mode"] = (time.monotonic(), live)
                     st.session_state.pop(f"confirm_{key}", None)
                     st.rerun()
-                results[aid] = {**_decide(aid, pending, decider, args), "action": action,  # gardée pour l'affichage
+                results[aid] = {**_decide(aid, pending, code, args), "action": action,  # gardée pour l'affichage
                                 "origin": origin}
+                if results[aid].get("http_status") == 401:
+                    st.session_state.pop("access_code")  # code refusé : ne pas le proposer à nouveau
                 st.session_state.pop(f"confirm_{key}", None)
                 st.rerun()
             if c2.button("Annuler", key=f"cancel_{key}"):
@@ -217,9 +219,9 @@ def _verify_in_catalog(decision_id, args: dict, expected_status: str = "approved
         return False
 
 
-def _decide(action_id: str, approved: bool, decided_by: str, args: dict | None = None) -> dict:
+def _decide(action_id: str, approved: bool, access_code: str, args: dict | None = None) -> dict:
     try:
-        res = orchestrator.decide(action_id, approved, decided_by)
+        res = orchestrator.decide(action_id, approved, access_code)
     except Unavailable as e:
         return {"status": "unknown", "outcome": UNCERTAIN, "detail": e.detail}
     except ApiError as e:
@@ -227,7 +229,7 @@ def _decide(action_id: str, approved: bool, decided_by: str, args: dict | None =
             return {"status": "conflict", "outcome": BLOCKED, "detail": e.detail}
         if e.status == 404:  # l'orchestrateur peut la remettre en file après un échec : pas une preuve
             return {"status": "not_found", "outcome": UNCERTAIN}
-        return {"status": "rejected", "outcome": RETRYABLE, "detail": e.detail}
+        return {"status": "rejected", "outcome": RETRYABLE, "detail": e.detail, "http_status": e.status}
     status = res.get("status")
     if status == "executed":
         did = (res.get("result") or {}).get("decision_id")
@@ -306,11 +308,15 @@ def reconcile_with_queue(pending_ids: set[str]) -> None:
         reopened[aid] = _last_reason(results.pop(aid))
 
 
+def _signature(res: dict) -> str:
+    return f", au nom de {res['decided_by']}" if res.get("decided_by") else ""
+
+
 def _show_result(res: dict) -> None:
     status = res.get("status")
     did = (res.get("result") or {}).get("decision_id")
     if status == "executed_verified":
-        st.success(f"Décision validée et vérifiée dans le catalogue (n° {did}).")
+        st.success(f"Décision validée et vérifiée dans le catalogue (n° {did}){_signature(res)}.")
     elif status == "executed_simulated":
         st.warning(f"Décision validée, mais l'orchestrateur utilise des services simulés : rien n'a été "
                    f"écrit dans le catalogue réel (n° fictif {did}).")
@@ -318,7 +324,7 @@ def _show_result(res: dict) -> None:
         st.warning(f"Décision acceptée par l'orchestrateur (n° {did}), mais non vérifiée dans le catalogue : "
                    "sa persistance n'est pas prouvée. Vérifiez l'état ou l'historique.")
     elif status == "refused_verified":
-        st.info(f"Proposition refusée. Refus vérifié dans le catalogue (n° {did}).")
+        st.info(f"Proposition refusée. Refus vérifié dans le catalogue (n° {did}){_signature(res)}.")
     elif status == "refused_simulated":
         st.warning("Proposition refusée en mode simulé : rien n'a été écrit dans le catalogue réel.")
     elif status == "refused_unverified":
