@@ -1,0 +1,62 @@
+# C4, déploiement : docker-compose.yml. Tous les ports sont publiés sur 127.0.0.1 seulement
+groq: "Groq ou Ollama\n[Externe]" {
+  class: [bloc; llm; externe]
+  icon: ./icons/brain.svg
+}
+
+hote: "Machine hôte  [Docker Compose]" {
+  class: zone
+
+  api: "api_network" {
+    class: zone
+    streamlit: "frontend\n[Streamlit]\n:8501" {
+      class: [bloc; service]
+      icon: ./icons/streamlit.svg
+    }
+  }
+  courtier: "broker_network" {
+    class: zone
+    label.near: bottom-center
+    rabbitmq: "rabbitmq\n[rabbitmq:3-management]\n:5672, :15672" {
+      class: [bloc; donnees]
+      icon: ./icons/rabbitmq.svg
+    }
+  }
+  apps: "Sur plusieurs réseaux" {
+    class: zone
+    orchestrateur: "orchestrator\n[FastAPI]  :8000\napi, broker" {
+      class: [bloc; llm]
+      icon: ./icons/workflow.svg
+    }
+    metier: "sales, inventory, catalog\n[FastAPI]  :8001 à :8003\napi, db" {
+      class: [bloc; service]
+      width: 330
+      icon: ./icons/boxes.svg
+    }
+    analyse: "analysis\n[1 à 3 répliques]\napi, broker, db" {
+      class: [bloc; service]
+      icon: ./icons/cpu.svg
+    }
+  }
+  bdd: "db_network" {
+    class: zone
+    init: "provision, migrate\n[tâches de démarrage]\ncréent rôles et schémas" {
+      class: [bloc; service]
+      icon: ./icons/list-checks.svg
+    }
+    postgres: "postgres\n[postgres:16]\n:5433 vers :5432" {
+      class: [bloc; donnees]
+      icon: ./icons/postgresql.svg
+    }
+  }
+}
+
+groq <-> hote.apps.orchestrateur: "HTTPS" {class: lien}
+hote.api.streamlit -> hote.apps.orchestrateur: "HTTP" {class: lien}
+hote.api.streamlit -> hote.apps.metier: "HTTP" {class: lien}
+hote.courtier.rabbitmq <-> hote.apps.orchestrateur: "AMQP" {class: attente}
+hote.courtier.rabbitmq <-> hote.apps.analyse: "AMQP" {class: attente}
+hote.apps.orchestrateur -> hote.apps.metier: "HTTP" {class: lien}
+hote.apps.analyse -> hote.apps.metier: "HTTP" {class: lien}
+hote.apps.metier -> hote.bdd.postgres: "SQL" {class: lien}
+hote.apps.analyse -> hote.bdd.postgres: "SQL" {class: lien}

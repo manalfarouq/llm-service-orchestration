@@ -34,23 +34,12 @@ remplacement, puis laisse le responsable **valider ou refuser** chaque décision
 
 ## Architecture
 
-```mermaid
-flowchart LR
-    U([Responsable]) --> F[Interface<br/>React :5173 · Streamlit :8501]
-    F -->|REST| O[Orchestrateur<br/>FastAPI :8000]
-    O <-->|API OpenAI| L[LLM<br/>Groq / Ollama / faux]
-    O -->|REST| SV
-    O -->|requête / réponse| Q[(RabbitMQ)]
-    Q --> W[Workers d'analyse<br/>×1, ×2 ou ×3]
-    W -->|REST| SV
-    subgraph SV [Services métier]
-        S[Ventes :8001]
-        I[Stocks :8002]
-        C[Catalogue :8003<br/>décisions]
-    end
-    SV --> P[(PostgreSQL<br/>un rôle par service)]
-    W --> P
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/architecture/container-dark.svg">
+  <img src="docs/architecture/container-light.svg" alt="Le responsable utilise les interfaces React ou Streamlit. L'orchestrateur échange avec le LLM en HTTPS, appelle les services ventes, stocks et catalogue en HTTP et confie les analyses aux workers par RabbitMQ. Les services et les workers lisent PostgreSQL.">
+</picture>
+
+Autres vues, dans [docs/architecture](docs/architecture/README.md) : déploiement, séquence d'une demande et états d'une décision.
 
 | Composant | Rôle |
 |---|---|

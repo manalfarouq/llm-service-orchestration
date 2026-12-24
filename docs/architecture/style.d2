@@ -1,0 +1,69 @@
+vars: {
+  d2-config: {
+    layout-engine: elk
+    pad: 24
+  }
+}
+
+style.fill: ${fond}
+direction: down
+
+classes: {
+  bloc: {
+    width: 290
+    height: 32
+    icon.near: center-left
+    label.near: center-center
+    style: {
+      fill: ${carte}
+      stroke-width: 2
+      border-radius: 6
+      font-size: 18
+      font-color: ${texte}
+      bold: true
+    }
+  }
+  # Couleur du contour : le type de l'élément
+  llm.style.stroke: ${llm}
+  service.style.stroke: ${service}
+  donnees.style.stroke: ${donnees}
+  humain.style.stroke: ${humain}
+  externe.style: {stroke-dash: 4}
+
+  zone: {
+    label.near: bottom-left
+    style: {
+      fill: ${zone}
+      stroke: ${zone-bord}
+      stroke-width: 1
+      stroke-dash: 5
+      border-radius: 6
+      font-size: 17
+      font-color: ${discret}
+      bold: false
+    }
+  }
+
+  lien.style: {
+    stroke: ${lien}
+    stroke-width: 2
+    font-size: 15
+    font-color: ${discret}
+    italic: false
+  }
+  attente.style: {
+    stroke: ${donnees}
+    stroke-width: 2
+    stroke-dash: 5
+    font-size: 15
+    font-color: ${discret}
+    italic: false
+  }
+  validation.style: {
+    stroke: ${humain}
+    stroke-width: 3
+    font-size: 15
+    font-color: ${discret}
+    italic: false
+  }
+}

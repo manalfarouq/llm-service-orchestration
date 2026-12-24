@@ -34,23 +34,12 @@ lets the manager **approve or refuse** each decision.
 
 ## Architecture
 
-```mermaid
-flowchart LR
-    U([Manager]) --> F[Interface<br/>React :5173 · Streamlit :8501]
-    F -->|REST| O[Orchestrator<br/>FastAPI :8000]
-    O <-->|OpenAI API| L[LLM<br/>Groq / Ollama / fake]
-    O -->|REST| SV
-    O -->|request / reply| Q[(RabbitMQ)]
-    Q --> W[Analysis workers<br/>×1, ×2 or ×3]
-    W -->|REST| SV
-    subgraph SV [Business services]
-        S[Sales :8001]
-        I[Inventory :8002]
-        C[Catalog :8003<br/>decisions]
-    end
-    SV --> P[(PostgreSQL<br/>one role per service)]
-    W --> P
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/architecture/container-en-dark.svg">
+  <img src="docs/architecture/container-en-light.svg" alt="The manager uses the React or Streamlit interface. The orchestrator talks to the LLM over HTTPS, calls the sales, inventory and catalog services over HTTP, and sends analyses to the workers through RabbitMQ. Services and workers use PostgreSQL.">
+</picture>
+
+More views in [docs/architecture](docs/architecture/README.md) (in French): deployment, request sequence and decision states.
 
 | Component | Role |
 |---|---|
