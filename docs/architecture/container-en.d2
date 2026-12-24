@@ -1,0 +1,63 @@
+# C4, level 2: containers and how they talk to each other
+responsable: "Manager\n[Person]\nasks, then decides" {
+  class: [bloc; humain]
+  icon: ./icons/user.svg
+}
+llm: "LLM\n[External: Groq or Ollama]\nasks for tools" {
+  class: [bloc; llm; externe]
+  icon: ./icons/brain.svg
+}
+
+systeme: "LLM Service Orchestration  [System]" {
+  class: zone
+
+  interfaces: "Interfaces\n[React, Streamlit]\nchat, cards, dashboards" {
+    class: [bloc; service]
+    icon: ./icons/react.svg
+  }
+  file: "Analysis queue\n[RabbitMQ]\nrequest and reply" {
+    class: [bloc; donnees]
+    icon: ./icons/rabbitmq.svg
+  }
+  orchestrateur: "Orchestrator\n[Python, FastAPI]\nchecks the 8 tools" {
+    class: [bloc; llm]
+    icon: ./icons/workflow.svg
+  }
+  workers: "Analysis workers\n[Python, 1 to 3 replicas]\nscores, replacements" {
+    class: [bloc; service]
+    icon: ./icons/cpu.svg
+  }
+  metier: "Business services  [Python, FastAPI]" {
+    class: zone
+    ventes: "Sales\nsales, trends" {
+      class: [bloc; service]
+      width: 210
+      icon: ./icons/chart-column.svg
+    }
+    stocks: "Inventory\nlevels, alerts" {
+      class: [bloc; service]
+      width: 210
+      icon: ./icons/boxes.svg
+    }
+    catalogue: "Catalog\nproducts, decisions" {
+      class: [bloc; humain]
+      width: 230
+      icon: ./icons/shield-check.svg
+    }
+  }
+  base: "Database\n[PostgreSQL 16]\none role per service" {
+    class: [bloc; donnees]
+    icon: ./icons/postgresql.svg
+  }
+}
+
+responsable -> systeme.interfaces: "question, then decision" {class: validation}
+systeme.interfaces -> systeme.orchestrateur: "JSON / HTTP" {class: lien}
+systeme.interfaces -> systeme.metier: "GET / HTTP" {class: lien}
+llm <-> systeme.orchestrateur: "HTTPS" {class: lien}
+systeme.file <-> systeme.orchestrateur: "AMQP" {class: attente}
+systeme.file <-> systeme.workers: "AMQP" {class: attente}
+systeme.orchestrateur -> systeme.metier: "JSON / HTTP" {class: lien}
+systeme.workers -> systeme.metier: "JSON / HTTP" {class: lien}
+systeme.metier -> systeme.base: "SQL" {class: lien}
+systeme.workers -> systeme.base: "SQL" {class: lien}

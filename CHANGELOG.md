@@ -9,6 +9,7 @@ Ce dépôt est un fork du [projet d'équipe](https://github.com/Doha-Mnzl/llm-se
 - Les propositions en attente sont conservées dans le catalogue et survivent à un redémarrage de l'orchestrateur.
 - Validation et refus avec un code d'accès personnel.
 - CI : tests Python, React et application complète avec Docker Compose, versions figées.
+- Schémas d'architecture (D2) : conteneurs, déploiement, états d'une décision. Voir [docs/architecture](docs/architecture/README.md).
 - Décisions techniques dans [docs/adr](docs/adr).
 
 ### Corrigé

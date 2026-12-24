@@ -4,6 +4,7 @@
 |---|---|
 | Rapport du projet (PDF, 19 pages) | [rapport.pdf](rapport.pdf) |
 | Présentation de la soutenance (PDF) | [soutenance/](soutenance/) |
+| Architecture (conteneurs, déploiement, états) | [architecture/README.md](architecture/README.md) |
 | Diagramme de déploiement | [deployment-diagram.md](deployment-diagram.md) |
 | Diagramme de séquence | [diagrams/sequence.md](diagrams/sequence.md) |
 | Résultats du test de charge (1, 2, 3 workers) | [load-test-results.md](load-test-results.md) · [graphique](load-test-results.png) |

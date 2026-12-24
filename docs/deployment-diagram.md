@@ -6,62 +6,12 @@ Le projet est déployé à l'aide de Docker Compose. Il repose sur une architect
 
 ## 2. Diagramme de déploiement
 
-```mermaid
-flowchart TB
-    Client["Client / User"]
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="architecture/deployment-dark.svg">
+  <img src="architecture/deployment-light.svg" alt="Dans Docker Compose, le frontend est sur api_network, RabbitMQ sur broker_network et PostgreSQL sur db_network. L'orchestrateur, les services métier et les workers sont reliés à deux ou trois réseaux.">
+</picture>
 
-    subgraph Docker["Environnement Docker Compose"]
-        Frontend["Frontend"]
-
-        subgraph API["api_network"]
-            Orch["Orchestrator - FastAPI"]
-            Sales["Sales Service"]
-            Inventory["Inventory Service"]
-            Catalog["Catalog Service"]
-            Worker["Analysis Worker - 1..N replicas"]
-        end
-
-        subgraph Broker["broker_network"]
-            Rabbit["RabbitMQ"]
-        end
-
-        subgraph DB["db_network"]
-            PostgreSQL[("PostgreSQL")]
-            Provision["Provision"]
-            Migrate["Migrate"]
-        end
-    end
-
-    Groq["Groq API"]
-
-    Client --> Frontend
-    Frontend -->|"REST"| Orch
-
-    Frontend -.->|"GET (tableau de bord)"| Sales
-    Frontend -.->|"GET"| Inventory
-    Frontend -.->|"GET"| Catalog
-
-    Orch <-->|"API LLM (HTTPS)"| Groq
-
-    Orch -->|"REST"| Sales
-    Orch -->|"REST"| Inventory
-    Orch -->|"REST (recherche, décisions)"| Catalog
-
-    Orch <-->|"Requête / réponse"| Rabbit
-    Rabbit <-->|"Tâches d'analyse"| Worker
-
-    Worker -->|"REST"| Sales
-    Worker -->|"REST"| Inventory
-    Worker -->|"REST (candidats)"| Catalog
-
-    Sales --> PostgreSQL
-    Inventory --> PostgreSQL
-    Catalog --> PostgreSQL
-    Worker --> PostgreSQL
-
-    Provision --> PostgreSQL
-    Migrate --> PostgreSQL
-```
+L'interface React (`frontend-react/`) se lance hors de Docker Compose, avec `npm run dev`.
 
 ## 3. Description des composants
 
