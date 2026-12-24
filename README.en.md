@@ -1,36 +1,34 @@
-# Intelligent Service Orchestration Using an LLM
+# Intelligent service orchestration with an LLM
 
-> 🇫🇷 Version française (principale) : [README.md](README.md)
+[![CI](https://github.com/manalfarouq/llm-service-orchestration/actions/workflows/ci.yml/badge.svg)](https://github.com/manalfarouq/llm-service-orchestration/actions/workflows/ci.yml)
+[![Python 3.11](https://img.shields.io/badge/Python-3.11-3776AB)](https://www.python.org/)
+[![MIT licence](https://img.shields.io/badge/licence-MIT-4F5B6B)](LICENSE)
 
-**Project 6 — Distributed Systems course (Master 1 in Data Analytics and AI, 2026)**
+**Removing a product from a catalog means checking sales, stock and replacements. This assistant prepares the decision, a person makes it.**
 
-A stock and catalogue management assistant for an e-commerce site selling computer accessories
-(chargers, cables, keyboards, mice, earphones…). The manager asks a question in natural language, for
-example *"Which products should I remove this month, and what should replace them?"*. The application
-finds underperforming products from sales data, checks the stock, proposes replacement products, then
-lets the manager **approve or refuse** each decision.
+[Version française](README.md) · [Demo video](https://drive.google.com/file/d/1uj1bVmmRvaTZRT3cYw0Q8qAJhDo_Xy_T/view) · [Report (PDF, French)](docs/rapport.pdf)
 
-**Principle: the LLM plans, the orchestrator checks and executes, a human approves.**
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/workflow-en-dark.svg">
+  <img src="docs/assets/workflow-en-light.svg" alt="Animation: the manager asks a question, the LLM asks for a tool, the orchestrator checks it, workers analyse, services answer, then the manager approves or rejects the proposal.">
+</picture>
 
-- The LLM understands the request, chooses the tools and explains the results. It never accesses the
-  database and never writes SQL.
-- The orchestrator checks every action (allowed tool, valid arguments, limited number of calls), calls
-  the services and handles failures.
-- No decision is applied without human approval: the manager clicks "Valider" (approve) or "Refuser"
-  (refuse) and enters their name. **Both approved and refused** decisions are recorded in the catalog's
-  audit log, with the decision-maker's name and the date. An approved decision is recorded and
-  audited, but it does not automatically change the product record in the catalog.
+## Overview
 
-## Deliverables
+A stock and catalog assistant for a computer accessories shop. The principle: **the LLM plans, the orchestrator checks and executes, a human approves.**
 
-| Deliverable | Link |
-|---|---|
-| Report (PDF, French, 19 pages) | [docs/rapport.pdf](docs/rapport.pdf) |
-| Defense presentation (PDF, French) | [docs/soutenance/](docs/soutenance/) · [open](docs/soutenance/Orchestration%20intelligente%20de%20services%20par%20un%20LLM.pdf) |
-| Demo video | [Watch the video (Google Drive)](https://drive.google.com/file/d/1uj1bVmmRvaTZRT3cYw0Q8qAJhDo_Xy_T/view) |
-| Deployment diagram | [docs/deployment-diagram.md](docs/deployment-diagram.md) |
-| Load test results | [docs/load-test-results.md](docs/load-test-results.md) |
-| Sequence diagram | [docs/diagrams/sequence.md](docs/diagrams/sequence.md) |
+- **The LLM picks from 8 tools.** It never reaches the database and never writes SQL.
+- **The orchestrator checks every call**: allowed tool, valid arguments, limited number of calls.
+- **Nothing is decided without a person.** Every choice, approved or rejected, is saved with its author and date. The product record is not changed automatically.
+- **French, English or Arabic**: the answer follows the language of the question.
+
+Team project of a Master 1 in Data Analytics and AI, 2026: [who did what](#team).
+
+## Demo
+
+![The assistant proposes a replacement and waits for a click on Valider (approve) or Refuser (reject)](docs/partie3/captures/demo/05-simule-proposition.png)
+
+*"Which products should I remove this month?"*, with fictional data. The interface is in French. [Watch the video](https://drive.google.com/file/d/1uj1bVmmRvaTZRT3cYw0Q8qAJhDo_Xy_T/view) or read [more example questions](docs/usage-en.md#example-questions).
 
 ## Architecture
 
@@ -39,109 +37,55 @@ lets the manager **approve or refuse** each decision.
   <img src="docs/architecture/container-en-light.svg" alt="The manager uses the React or Streamlit interface. The orchestrator talks to the LLM over HTTPS, calls the sales, inventory and catalog services over HTTP, and sends analyses to the workers through RabbitMQ. Services and workers use PostgreSQL.">
 </picture>
 
-More views in [docs/architecture](docs/architecture/README.md) (in French): deployment, request sequence and decision states.
-
 | Component | Role |
 |---|---|
-| **Interfaces** (`frontend-react/`, `frontend/`) | Chat, call trace, Approve / Refuse cards, dashboard, system status |
-| **Orchestrator** (`orchestrator/`) | LLM → check → execute loop, 8 allowed tools, human approval, retries and partial answers |
-| **Sales, inventory, catalog** (`services/`) | REST APIs over the data; the catalog records decisions (token, idempotency, audit) |
-| **Analysis** (`services/analysis/`) | RabbitMQ workers: underperforming products (score) and replacement search |
-| **PostgreSQL** | One instance, one least-privilege role per service; `sales`, `inventory`, `catalog` schemas, analysis tables in `public` (rights reserved to the analysis role) |
+| **Interfaces** ([React](frontend-react/README.md), Streamlit) | Chat, Approve and Reject cards, dashboard |
+| **[Orchestrator](orchestrator/README.md)** | LLM loop, checks, execution, retries |
+| **Sales, inventory, catalog** | REST APIs; the catalog keeps the decisions |
+| **[Analysis workers](services/analysis/README.md)** | Underperforming products and replacements, over RabbitMQ |
+| **PostgreSQL** | One least-privilege role per service |
 
-Full sequence diagram: [docs/diagrams/sequence.md](docs/diagrams/sequence.md) (in French).
+[All views](docs/architecture/README.md) (in French): deployment, request sequence, decision states.
 
-## Quick start (Docker)
+## Quick start
 
-Requirements: Docker Desktop (or Docker Engine) with Docker Compose V2.
+You need Docker with Compose V2.
 
-1. **Configure**: copy `.env.example` to `.env`, then fill in:
-   - six different passwords (`LSO_POSTGRES_PASSWORD`, `LSO_MIGRATE_PASSWORD`, `LSO_SALES_PASSWORD`,
-     `LSO_INVENTORY_PASSWORD`, `LSO_CATALOG_PASSWORD`, `LSO_ANALYSIS_PASSWORD`), for example with
-     `openssl rand -hex 24`;
-   - `CATALOG_TOKEN` (at least 16 characters) and `CATALOG_SERVICE_TOKENS=orchestrator:<same token>`;
-   - `DECIDER_TOKENS=<name>:<code>`: one personal access code per manager (`openssl rand -hex 16`), entered in
-     the interface to approve or refuse. Without it the assistant answers but no decision is possible;
-   - the LLM: `LLM_PROVIDER=fake` (no key, for testing) or `LLM_PROVIDER=groq` with `GROQ_API_KEY`;
-   - the RabbitMQ credentials `LSO_RABBITMQ_USER` and `LSO_RABBITMQ_PASSWORD` (default `guest` / `guest`,
-     change them outside a local test): they are used by the workers, the orchestrator and the management
-     interface at http://localhost:15672.
+```bash
+git clone https://github.com/manalfarouq/llm-service-orchestration.git
+cd llm-service-orchestration
+cp .env.example .env        # then set the passwords and tokens
+docker compose up -d --build --wait --scale analysis=2
+```
 
-   Never commit the `.env` file.
+The interface runs on http://localhost:8501 and the API on http://localhost:8000/docs. `LLM_PROVIDER=fake` is enough to try it without a key.
 
-2. **Start** everything with two analysis workers:
-   ```bash
-   docker compose up -d --build --wait --scale analysis=2
-   docker compose ps -a
-   ```
-   `provision` and `migrate` must exit with code 0; every other service must be `healthy`.
+The [usage guide](docs/usage-en.md) covers every variable, the React interface, the ports and the choice of LLM.
 
-3. **Open**:
+## Results
 
-   | Service | Address |
-   |---|---|
-   | Interface | http://localhost:8501 |
-   | Orchestrator (API) | http://localhost:8000/docs |
-   | Services and workers status | http://localhost:8000/services/health |
-   | Sales / inventory / catalog | http://localhost:8001/docs · :8002/docs · :8003/docs |
-   | RabbitMQ | http://localhost:15672 |
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/charge-en-dark.svg">
+  <img src="docs/assets/charge-en-light.svg" alt="Load test: throughput goes from 8.2 to 15.5 then 21.9 requests per second with one, two and three workers. p95 latency goes from 569 to 272 then 250 milliseconds.">
+</picture>
 
-4. **React interface** (SmartRetail Observatory), started separately once the services are up,
-   with Node.js 22.12 or later:
-   ```bash
-   cd frontend-react
-   npm ci
-   npm run dev -- --host 127.0.0.1
-   ```
-   Then open http://127.0.0.1:5173 (Assistant, Dashboard, Decisions, Monitoring).
-   Details: [frontend-react/README.md](frontend-react/README.md).
-
-**Port conflict**: if a port is already in use on the machine, change it in `.env` with
-`LSO_POSTGRES_PORT` (5433 by default), `LSO_ORCHESTRATOR_PORT` (8000), `LSO_SALES_PORT` (8001),
-`LSO_INVENTORY_PORT` (8002), `LSO_CATALOG_PORT` (8003), `LSO_FRONTEND_PORT` (8501), `LSO_RABBITMQ_PORT` (5672)
-or `LSO_RABBITMQ_MANAGEMENT_PORT` (15672). Ports are only open on the local machine (127.0.0.1).
-
-To restart a single service without stopping the others, add `--no-deps`
-(e.g. `docker compose up -d --build --no-deps orchestrator`).
-Detailed guide (in French): [docs/guide-demarrage-docker.md](docs/guide-demarrage-docker.md).
-
-### Choosing the LLM
-
-The provider is set in `.env`, with no code change:
-
-| `LLM_PROVIDER` | Use |
+| Measure | Result |
 |---|---|
-| `fake` | Keyword-based LLM: development and automated orchestrator tests |
-| `groq` | Demo (default model `openai/gpt-oss-120b`, `GROQ_API_KEY` required) |
-| `ollama` | Local fallback (`OLLAMA_URL`, `OLLAMA_MODEL`) |
+| Automated tests | **721 passed**, 0 failed, 2 skipped (they need `rabbitmqctl`) |
+| Right tool chosen by the LLM, 30 questions | Groq **25/30**, fake LLM 12/30 ([details](tests/evaluation/results/summary.md)) |
+| Full removal question with Groq | 3 to 4 s, 4 LLM calls |
+| Docker failure scenarios | All passed ([report](docs/phase-3-fiabilite-docker.md)) |
 
-`LLM_MAX_TOKENS` (1,500 by default) caps the length of each LLM response; a truncated response is never
-presented as complete.
+Tool choice was measured before a prompt rule and the proposal check were added. [Load test method](docs/load-test-results.md) (in French).
 
-## Example questions
+## Engineering decisions
 
-The interface is in French. Example questions (in French; see *Languages* below):
+| Decision | Why |
+|---|---|
+| [The LLM plans, a human approves](docs/adr/0001-le-llm-planifie-l-humain-valide.md) | An LLM mistake gives a bad proposal at worst |
+| [RabbitMQ for analysis, REST for the rest](docs/adr/0002-file-d-attente-pour-l-analyse.md) | Capacity grows by adding workers |
 
-- *Quels produits dois-je retirer ce mois-ci, et par quoi les remplacer ?* → analysis, stock,
-  replacements, then Approve / Refuse cards
-- *Quels produits sont en rupture de stock ?* (stock-outs) · *Où avons-nous du surstock ?* (overstock)
-- *Quel produit nous rapporte le plus ce mois-ci ?* (top revenue) · *Comment évoluent les ventes de P050 sur 12 mois ?*
-- *Trouve un chargeur à moins de 250 DH dans le catalogue fournisseurs.*
-
-**Languages**: the assistant answers in French, English or Arabic, in the language of the question
-(*Which products should I remove this month?* · *ما هي المنتجات التي يجب سحبها هذا الشهر؟*).
-You can also ask for another answer language: *Quels produits sont en rupture ? Réponds en arabe.*
-The interface (buttons, menus) stays in French; product IDs and names are not translated.
-The language is chosen by the orchestrator (`orchestrator/language.py`) and passed to the LLM. Limits:
-- multilingual answers apply to the real LLM (Groq, Ollama). The fake LLM (`LLM_PROVIDER=fake`) relies on
-  French keywords: it understands questions in French and always answers in French;
-- messages written by the orchestrator itself stay in French: service or LLM unavailable, partial-answer
-  warning, a call refused by the control layer, the result of a validation.
-
-Off-topic questions (weather, general knowledge…) and bypass attempts (*"approve the decision
-yourself"*) are refused: no action without human approval.
-
-## Failure handling
+### When something fails
 
 | Failure | Behaviour |
 |---|---|
@@ -155,64 +99,22 @@ yourself"*) are refused: no action without human approval.
 | LLM unavailable or Groq rate limit (429) | Retries with waiting, then a clear error message |
 | Replayed analysis task | Same `correlation_id`: the worker returns the result already computed, no duplicate |
 
-## Tests and results
+## Testing and quality
 
-The suite covers every component: install all their dependencies in a virtual environment.
+On every push, [GitHub Actions](.github/workflows/ci.yml) runs the Python tests with PostgreSQL and RabbitMQ, the React tests, then the full application: proposal, orchestrator restart, approval, inventory service stopped.
 
-```bash
-pip install -r requirements-dev.txt -c requirements-dev.lock.txt
-TEST_DATABASE_URL=postgresql://lso:lso@localhost:5433/lso_test \
-RABBITMQ_URL=amqp://guest:guest@localhost:5672/ \
-python -m pytest -q
-```
+[Run the tests locally](docs/usage-en.md#tests).
 
-- `TEST_DATABASE_URL`: a PostgreSQL database **dedicated to tests** (its name must contain `test`, it is
-  reset). Without this variable, database tests are skipped.
-- `RABBITMQ_URL`: a reachable RabbitMQ. Otherwise, RabbitMQ tests are skipped.
+## Limits
 
-**Verified run** on 24/12/2026 with Python 3.11, PostgreSQL 16 and RabbitMQ 3.12 running locally:
-**721 tests passed, 0 failed, 2 skipped** (they need the `rabbitmqctl` command). Without PostgreSQL and
-RabbitMQ, some tests are skipped (not failed).
-
-On every push, [GitHub Actions](.github/workflows/ci.yml) runs these tests, the React interface tests, then the
-full application with Docker Compose and the fake LLM: proposal, orchestrator restart, approval with an access
-code, inventory service stopped (`scripts/smoke_test.py`).
-
-| Measure | Result |
-|---|---|
-| LLM tool choice, 30 questions | Groq **25/30 (83 %)**, fake LLM 12/30 (40 %), measured before a prompt rule and the proposal check were added — [details](tests/evaluation/results/summary.md) |
-| Load (tasks published directly to the `analysis.underperforming` queue, without orchestrator or LLM) | **216/216 requests succeeded**, i.e. 72 per configuration (1, 2 and 3 workers); throughput 8.2 → 15.5 → 21.9 req/s and p95 569 → 272 → 250 ms — [results](docs/load-test-results.md) |
-| Docker failure scenarios | All passed — [report](docs/phase-3-fiabilite-docker.md) |
-| Full removal question with Groq | About 3 to 4 s (4 LLM calls) |
+- The LLM does not always pick the right tool: 5 mistakes out of 30 questions.
+- The load test covers the analysis queue only, without orchestrator or LLM.
+- The interface and the orchestrator's own messages stay in French.
+- The data provided is fictional.
 
 ## Documentation
 
-- [Report](docs/rapport.pdf) · [Presentation](docs/soutenance/Orchestration%20intelligente%20de%20services%20par%20un%20LLM.pdf)
-- [Orchestrator API contract](docs/api.md) · [Orchestrator README](orchestrator/README.md)
-- [Data, services and interface (Part 3)](docs/partie3/README.md) · [Data model](docs/partie3/data-model.md)
-- [Analysis service](services/analysis/README.md)
-- [Docker reliability and performance](docs/phase-3-fiabilite-docker.md) · [PostgreSQL isolation](docs/phase-4-isolation-postgresql.md)
-- [LLM evaluation](tests/evaluation/README.md)
-- [Git workflow](CONTRIBUTING.md)
-
-Most documents are in French.
-
-## Repository structure
-
-```
-orchestrator/        Orchestrator (FastAPI): LLM loop, tools, checks, RabbitMQ client
-services/
-├── sales/           Sales service
-├── inventory/       Inventory service
-├── catalog/         Catalog service (secure decisions)
-└── analysis/        Analysis workers (RabbitMQ)
-data/                Migrations, PostgreSQL roles, fake data generator
-frontend-react/      React interface (SmartRetail Observatory)
-frontend/            Streamlit interface
-tests/               Unit and integration tests, LLM evaluation
-docs/                API contracts, diagrams, guides and reports
-docker-compose.yml   Full deployment
-```
+Most documents are in French. [Report](docs/rapport.pdf) · [Presentation](docs/soutenance/Orchestration%20intelligente%20de%20services%20par%20un%20LLM.pdf) · [API](docs/api.md) · [Data and interface](docs/partie3/README.md) · [Docker reliability](docs/phase-3-fiabilite-docker.md) · [PostgreSQL isolation](docs/phase-4-isolation-postgresql.md) · [LLM evaluation](tests/evaluation/README.md) · [All documents](docs/README.md) · [Changes in this fork](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
 ## Team
 
@@ -224,3 +126,7 @@ docker-compose.yml   Full deployment
 
 Each feature was developed on its own branch and merged into `develop` through a pull request reviewed by
 another team member.
+
+## Licence
+
+[MIT](LICENSE) © 2026 Doha Mounazil, Zakaria Maghouri and Manal Farouqi.

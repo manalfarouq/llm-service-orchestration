@@ -1,10 +1,16 @@
 # 1. Le LLM planifie, l'orchestrateur exécute, un humain valide
 
 - Statut : accepté
+- Date : rédigé le 24 décembre 2026, d'après le code du projet
 
 ## Contexte
 
 L'assistant propose de retirer des produits du catalogue. Un LLM peut inventer un produit, mal remplir un appel ou obéir à une instruction cachée dans une question.
+
+## Alternatives
+
+- Laisser le LLM appliquer sa décision : plus rapide, mais une erreur toucherait le catalogue.
+- Laisser le LLM écrire du SQL : plus souple, mais impossible à contrôler avant l'exécution.
 
 ## Décision
 

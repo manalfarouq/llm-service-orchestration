@@ -19,7 +19,7 @@ Résultat de référence : **672 tests réussis, 0 échec, 0 ignoré** (13/12/20
 
 ## Lancer la suite pytest
 
-Depuis la racine du dépôt (dépendances installées comme indiqué dans le [README principal](../README.md#tests-et-résultats)) :
+Depuis la racine du dépôt (dépendances installées comme indiqué dans le [README principal](../README.md#tests-et-qualité)) :
 
 ```bash
 TEST_DATABASE_URL=postgresql://lso:lso@localhost:5433/lso_test \

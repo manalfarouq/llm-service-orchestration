@@ -29,7 +29,7 @@ for theme in light dark; do
       --elk-padding "[top=28,left=28,bottom=44,right=28]" "$travail/$schema.d2" "$schema-$theme.svg"
     # Dans un bloc, seule la première ligne reste en gras
     police=$(grep -o 'd2-[0-9]*-font-regular' "$schema-$theme.svg" | head -1)
-    sed -i "/text-bold/s/<tspan x=\"\([^\"]*\)\" dy=\"\([1-9][^\"]*\)\"/<tspan x=\"\1\" dy=\"\2\" style=\"font-family:$police;font-size:15px;fill:$discret\"/g" \
+    sed -i "/text-bold/s/<tspan x=\"\([^\"]*\)\" dy=\"\([1-9][^\"]*\)\"/<tspan x=\"\1\" dy=\"\2\" style=\"font-family:$police;font-size:16px;fill:$discret\"/g" \
       "$schema-$theme.svg"
     chmod 644 "$schema-$theme.svg"
   done

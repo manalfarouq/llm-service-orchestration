@@ -11,6 +11,7 @@
 | Contrat des API | [api.md](api.md) |
 | Fiabilité Docker et campagnes de performance | [phase-3-fiabilite-docker.md](phase-3-fiabilite-docker.md) |
 | Isolation PostgreSQL | [phase-4-isolation-postgresql.md](phase-4-isolation-postgresql.md) |
+| Guide d'utilisation (variables, LLM, exemples, tests) | [utilisation.md](utilisation.md) · [English](usage-en.md) |
 | Guide de démarrage Docker | [guide-demarrage-docker.md](guide-demarrage-docker.md) |
 
 *Report, defense presentation, diagrams, load test results and guides (documents in French).*
