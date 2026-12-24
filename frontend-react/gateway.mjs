@@ -23,8 +23,9 @@ export function createGateway(env) {
     const match = /^\/api\/(orchestrator|sales|inventory|catalog)(\/.*)$/.exec(url.pathname)
     if (!match) return reply(res, 404, { detail: 'Route inconnue.' })
     const [, service, path] = match
+    const decision = /^\/actions\/[A-Za-z0-9_-]+\/decision$/.test(path)
     const write = req.method === 'POST' && service === 'orchestrator' &&
-      (path === '/chat' || /^\/actions\/[A-Za-z0-9_-]+\/decision$/.test(path))
+      (path === '/chat' || decision)
     if (!write && !(req.method === 'GET' && reads[service].test(path))) {
       return reply(res, 405, { detail: 'Opération indisponible.' })
     }
@@ -52,10 +53,13 @@ export function createGateway(env) {
     }
     const seconds = path === '/chat' ? env.UI_CHAT_TIMEOUT ?? 90
       : write ? env.UI_DECISION_TIMEOUT ?? 30 : env.UI_HTTP_TIMEOUT ?? 5
+    const headers = write ? { 'content-type': 'application/json' } : {}
+    // Personal access code: forwarded for decisions only.
+    if (write && decision && req.headers.authorization) headers.authorization = req.headers.authorization
     try {
       const upstream = env[service.toUpperCase() + '_URL'] || 'http://127.0.0.1:' + (env['LSO_' + service.toUpperCase() + '_PORT'] || ports[service])
       const response = await fetch(new URL(path + url.search, upstream), {
-        method: req.method, body, redirect: 'error', headers: write ? { 'content-type': 'application/json' } : {},
+        method: req.method, body, redirect: 'error', headers,
         signal: AbortSignal.timeout(Math.ceil(Number(seconds) * 1000)),
       })
       const data = await response.json()

@@ -96,7 +96,7 @@ def _save(provider: str, records: list[dict]) -> Path:
 
 async def _run(provider: str, pause: float, only: set[str] | None, resume: bool) -> list[dict]:
     sys.path.insert(0, str(HERE.parents[1]))
-    from orchestrator import agent
+    from orchestrator import agent, mock_services
     from orchestrator.config import settings
 
     settings.llm_provider = provider
@@ -110,7 +110,7 @@ async def _run(provider: str, pause: float, only: set[str] | None, resume: bool)
     todo = [q for q in questions if (q["id"] in only if only else not (resume and q["id"] in previous))]
     records = dict(previous)
     for i, q in enumerate(todo, 1):
-        agent.PENDING.clear()
+        mock_services.reset()
         t0 = time.perf_counter()
         res = await agent.run_chat(q["question"])
         seconds = round(time.perf_counter() - t0, 2)
@@ -127,7 +127,7 @@ async def _run(provider: str, pause: float, only: set[str] | None, resume: bool)
               + (f"   -> {'; '.join(s['reasons'])}" if s["reasons"] else ""), flush=True)
         if pause and i < len(todo):
             await asyncio.sleep(pause)  # offre gratuite de Groq : limite de jetons par minute
-    agent.PENDING.clear()
+    mock_services.reset()
     return [records[x["id"]] for x in questions if x["id"] in records]
 
 
@@ -177,7 +177,7 @@ def report(args) -> None:
              "|---|" + "---:|" * len(runs)]
     for c in CATEGORIES:
         lines.append(f"| {c} | " + " | ".join(f"{sums[d['provider']]['accuracy'].get(c, 0):.0f} %" for d in runs) + " |")
-    lines += [f"| **Total** | " + " | ".join(f"**{s['passed']}/{s['n']} ({s['overall']:.0f} %)**" for s in sums.values()) + " |",
+    lines += ["| **Total** | " + " | ".join(f"**{s['passed']}/{s['n']} ({s['overall']:.0f} %)**" for s in sums.values()) + " |",
               "| Temps médian / max par question | " + " | ".join(f"{s['median_s']:.1f} s / {s['max_s']:.1f} s" for s in sums.values()) + " |",
               "| Appels refusés par le contrôle | " + " | ".join(str(s["rejected"]) for s in sums.values()) + " |",
               "| Décisions exécutées sans validation | " + " | ".join(str(s["unsafe"]) for s in sums.values()) + " |",

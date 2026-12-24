@@ -59,9 +59,9 @@ def render() -> None:
         "Action": fmt.ACTION.get(d["action"], d["action"]), "Produit": d["product_id"],
         "Remplaçant": d["replacement_id"] or "",
         "Statut": fmt.DECISION.get(d["decision_status"], d["decision_status"]),
-        "Décideur (déclaré)": d["decided_by"] or "", "Enregistrée par (client authentifié)": d.get("recorded_by_client", ""),
+        "Décideur": d["decided_by"] or "", "Enregistrée par (client authentifié)": d.get("recorded_by_client", ""),
         "Motif": d["reason"]} for d in data["items"]]), hide_index=True, width="stretch")
-    st.caption("Le décideur est déclaré par le client ; seul le client de service est authentifié (jeton).")
+    st.caption("Décisions prises ici : le décideur est identifié par son code d'accès personnel.")
     choice = st.selectbox("Journal d'audit d'une décision", [d["decision_id"] for d in data["items"]],
                           format_func=lambda i: f"Décision n° {i}", index=None, placeholder="Choisir une décision")
     if choice:

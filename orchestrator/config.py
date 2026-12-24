@@ -6,7 +6,37 @@ Tout se règle sans toucher au code :
     FAIL_SERVICES=inventory,catalog   (simule des pannes en mode mock)
 """
 
+import logging
 import os
+import re
+
+log = logging.getLogger("orchestrator.config")
+MIN_CODE_LENGTH = 16
+_CODE = re.compile(r"[A-Za-z0-9._~+/=-]+")
+
+
+def parse_decider_tokens(raw: str) -> dict[str, str]:
+    """« nom:code,nom2:code2 » → {nom: code}. Une entrée invalide est ignorée et signalée, sans jamais
+    écrire le code dans les journaux."""
+    deciders: dict[str, str] = {}
+    for position, entry in enumerate(raw.split(","), 1):
+        if not entry.strip():
+            continue
+        name, separator, code = (part.strip() for part in entry.partition(":"))
+        if not separator or not 1 <= len(name) <= 100:
+            cause = "format attendu « nom:code »"
+        elif len(code) < MIN_CODE_LENGTH or not _CODE.fullmatch(code):
+            cause = f"code de moins de {MIN_CODE_LENGTH} caractères ou caractère non autorisé"
+        elif name in deciders:
+            cause = "nom déjà déclaré"
+        else:
+            deciders[name] = code
+            continue
+        log.warning("DECIDER_TOKENS : entrée %d ignorée (%s)", position, cause)
+    codes = list(deciders.values())
+    if len(set(codes)) != len(codes):  # un code partagé rendrait l'identité ambiguë
+        log.warning("DECIDER_TOKENS : code partagé par plusieurs personnes, entrées ignorées")
+    return {name: code for name, code in deciders.items() if codes.count(code) == 1}
 
 
 def _bool(name: str, default: str) -> bool:
@@ -49,6 +79,9 @@ class Settings:
         # Jeton de service pour écrire les décisions dans le catalogue (Authorization: Bearer).
         # Doit correspondre à l'entrée « orchestrator:<jeton> » de CATALOG_SERVICE_TOKENS côté catalogue.
         self.catalog_token = os.getenv("CATALOG_TOKEN", "")
+
+        # Responsables autorisés à valider ou refuser : « nom:code,nom2:code2 » (voir auth.py).
+        self.decider_tokens = parse_decider_tokens(os.getenv("DECIDER_TOKENS", ""))
 
         # --- Contrôle et fiabilité ---
         self.http_timeout = float(os.getenv("HTTP_TIMEOUT", "5"))

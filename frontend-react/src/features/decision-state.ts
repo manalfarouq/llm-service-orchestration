@@ -28,19 +28,20 @@ export interface DecisionResult {
 interface DecisionSession {
   origins: Record<string, Mode>;
   results: Record<string, DecisionResult>;
-  name: string;
 }
 
 const key = "smartretail.decisions.v1";
 function restore(): DecisionSession {
   try {
     const data = JSON.parse(sessionStorage.getItem(key) || "null");
-    if (data?.origins && data?.results && typeof data.name === "string") return data;
+    if (data?.origins && data?.results) return { origins: data.origins, results: data.results };
   } catch { /* Storage may be unavailable in private browsing. */ }
-  return { origins: {}, results: {}, name: "" };
+  return { origins: {}, results: {} };
 }
 
 let session = restore();
+// The personal access code stays in memory: never written to browser storage.
+let accessCode = "";
 const locks = new Set<string>();
 const listeners = new Set<() => void>();
 let revision = 0;
@@ -60,7 +61,7 @@ function save(next: DecisionSession) {
 }
 export const getOrigin = (id: string): Mode => session.origins[id] ?? null;
 export const getResults = () => session.results;
-export const getName = () => session.name;
+export const getAccessCode = () => accessCode;
 export const isBusy = (id: string) => locks.has(id);
 export function rememberOrigin(id: string, mode: Mode) {
   const exists = Object.hasOwn(session.origins, id);
@@ -108,11 +109,13 @@ interface Reply {
 
 // The lock is shared by both routes. Persist uncertainty before the POST so a page reload
 // after the catalogue commits cannot silently make this proposal actionable again.
-export async function decide(action: PendingAction, approved: boolean, name: string, origin: Mode) {
+export async function decide(action: PendingAction, approved: boolean, code: string, origin: Mode) {
   const id = action.action_id;
-  const decider = name.trim();
-  if (origin === null || origin !== getOrigin(id) || !decider || decider.length > 100 ||
+  const trimmed = code.trim();
+  if (origin === null || origin !== getOrigin(id) || !trimmed || trimmed.length > 200 ||
       locks.has(id) || getResults()[id]) return;
+  // Such a character cannot travel in an HTTP header, so the code cannot be a valid one.
+  if (!/^[\x21-\x7e]+$/.test(trimmed)) throw new Error("Code d’accès invalide.");
   locks.add(id);
   publish();
   try {
@@ -121,11 +124,10 @@ export async function decide(action: PendingAction, approved: boolean, name: str
     }
     let result: DecisionResult = { action, origin, approved, outcome: "uncertain",
       detail: "Résultat incertain. Vérifiez l’état avant toute nouvelle tentative." };
-    save({ ...session, name: decider, results: { ...session.results, [id]: result } });
+    accessCode = trimmed;
+    save({ ...session, results: { ...session.results, [id]: result } });
     try {
-      const reply = await api<Reply>("orchestrator", `/actions/${encodeURIComponent(id)}/decision`, {
-        approved, decided_by: decider,
-      });
+      const reply = await api<Reply>("orchestrator", `/actions/${encodeURIComponent(id)}/decision`, { approved }, trimmed);
       if (reply.status === "failed" && reply.catalog_status === 409) {
         result = { ...result, outcome: "conflict", detail: "Conflit (409). Une autre décision existe sous cette clé. Consultez l’historique." };
       } else if (reply.status === (approved ? "executed" : "refused")) {
@@ -150,6 +152,7 @@ export async function decide(action: PendingAction, approved: boolean, name: str
         result = { ...result, outcome: "conflict", detail: "Conflit (409). Consultez l’historique du catalogue." };
       } else if (error instanceof ApiError && error.status >= 400 && error.status < 500 &&
                  ![404, 408].includes(error.status) && !result.proofId) {
+        if (error.status === 401) accessCode = "";
         result = { ...result, outcome: "rejected", detail: error.message };
       }
     }

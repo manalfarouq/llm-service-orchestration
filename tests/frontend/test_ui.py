@@ -85,6 +85,9 @@ ROUTES = {
 }
 
 
+CODE = "code-de-manal-12345"
+
+
 class FakeBackend:
     def __init__(self):
         self.requests: list[httpx.Request] = []
@@ -114,6 +117,8 @@ class FakeBackend:
                 raise httpx.ReadTimeout("délai", request=request)
             if self.decision_fault == "http500":
                 return httpx.Response(500, json={"detail": "erreur interne"})
+            if self.decision_fault == "http401":
+                return httpx.Response(401, json={"detail": "code d'accès absent ou inconnu"})
             if self.decision_fault == "http409":
                 return httpx.Response(409, json={"detail": "clé d'idempotence déjà utilisée pour une requête différente"})
             return httpx.Response(200, json=self.decision)
@@ -135,12 +140,12 @@ def backend(monkeypatch):
     monkeypatch.setattr(settings, "orchestrator_url", "http://orch")
     monkeypatch.setattr(settings, "service_urls", {s: f"http://{s}" for s in ("sales", "inventory", "catalog")})
     monkeypatch.setattr(settings, "direct_read", True)
-    monkeypatch.setattr(settings, "default_decider", "manal")  # champ « décideur » prérempli
     return fake
 
 
 def app(page="Assistant") -> AppTest:
     at = AppTest.from_file(APP, default_timeout=20)
+    at.session_state["access_code"] = CODE  # déjà saisi pendant la session
     at.run()
     if page != "Assistant":
         at.sidebar.radio[0].set_value(page).run()
@@ -179,7 +184,7 @@ def test_validation_requires_confirmation_and_goes_through_orchestrator(backend)
     at.button(key="confirm_btn_1_ab12cd34").click().run()
     calls = [r for r in backend.sent("orch", "POST") if "decision" in r.url.path]
     assert len(calls) == 1 and calls[0].url.path == "/actions/ab12cd34/decision"
-    assert json.loads(calls[0].content) == {"approved": True, "decided_by": "manal"}
+    assert json.loads(calls[0].content) == {"approved": True}
     assert "vérifiée dans le catalogue (n° 7)" in texts(at)
     assert not [b for b in at.button if b.key == "approve_1_ab12cd34"]  # plus de double décision
 
@@ -361,7 +366,7 @@ def test_refusal_can_be_verified_later(backend, monkeypatch):
 def test_decision_timeout_covers_orchestrator_retries(backend, monkeypatch):
     """L'orchestrateur peut réessayer l'écriture (3 × 5 s) : l'interface ne doit pas conclure trop tôt."""
     monkeypatch.setattr(settings, "decision_timeout", 42.0, raising=False)
-    client.orchestrator.decide("ab12cd34", True, "manal")
+    client.orchestrator.decide("ab12cd34", True, CODE)
     call = [r for r in backend.sent("orch", "POST") if "decision" in r.url.path][0]
     assert call.extensions["timeout"]["read"] == 42.0
     assert settings.http_timeout < 30 <= type(settings)().decision_timeout
@@ -582,7 +587,7 @@ def test_refusal_flow(backend):
     at.button(key="refuse_1_ab12cd34").click().run()
     at.button(key="confirm_btn_1_ab12cd34").click().run()
     call = [r for r in backend.sent("orch", "POST") if "decision" in r.url.path][0]
-    assert json.loads(call.content) == {"approved": False, "decided_by": "manal"}
+    assert json.loads(call.content) == {"approved": False}
     assert "Proposition refusée" in texts(at)
 
 
@@ -658,7 +663,7 @@ def test_decisions_page_lists_pending_and_audited_history(backend):
     at = decisions_page()
     assert any(b.key == "approve_dec_ab12cd34" for b in at.button)
     hist = at.dataframe[0].value
-    assert hist.iloc[0]["Statut"] == "✅ Validée" and hist.iloc[0]["Décideur (déclaré)"] == "manal"
+    assert hist.iloc[0]["Statut"] == "✅ Validée" and hist.iloc[0]["Décideur"] == "manal"
     assert hist.iloc[0]["Enregistrée par (client authentifié)"] == "seed"
 
 
@@ -698,26 +703,48 @@ def test_frontend_code_has_no_llm_provider_access():
     assert [m for m in vars(client.Services) if not m.startswith("_")] == ["LABELS", "get", "health"]
 
 
-def test_decision_sends_the_declared_decider(backend):
-    """Contrat de l'orchestrateur : chaque décision porte decided_by, le nom saisi dans l'interface."""
-    import json
+def test_decision_sends_the_access_code_and_never_a_name(backend):
+    """Contrat de l'orchestrateur : le nom enregistré vient du code d'accès, envoyé dans l'en-tête."""
+    backend.decision = {**backend.decision, "decided_by": "Doha"}
     at = app()
     at.chat_input[0].set_value("Quels produits retirer ?").run()
     at.button(key="approve_1_ab12cd34").click().run()
-    at.text_input(key="decider_1_ab12cd34").set_value("  Doha  ").run()
+    field = at.text_input(key="code_1_ab12cd34")
+    assert field.proto.type == field.proto.PASSWORD  # le code n'est pas lisible à l'écran
+    field.set_value("  code-de-doha-123456  ").run()
     at.button(key="confirm_btn_1_ab12cd34").click().run()
     call = [r for r in backend.sent("orch", "POST") if "decision" in r.url.path][0]
-    assert json.loads(call.content) == {"approved": True, "decided_by": "Doha"}
+    assert call.headers["Authorization"] == "Bearer code-de-doha-123456"
+    assert json.loads(call.content) == {"approved": True}
+    assert "au nom de Doha" in texts(at)
+    assert not [r for r in backend.requests if "Authorization" in r.headers and r is not call]
 
 
-def test_decision_cannot_be_confirmed_without_a_decider(backend, monkeypatch):
-    monkeypatch.setattr(settings, "default_decider", "")
+def test_decision_cannot_be_confirmed_without_a_code(backend):
     at = app()
+    at.session_state["access_code"] = ""
     at.chat_input[0].set_value("Quels produits retirer ?").run()
     at.button(key="refuse_1_ab12cd34").click().run()
     assert at.button(key="confirm_btn_1_ab12cd34").disabled
-    assert "Indiquez votre nom" in " ".join(c.value for c in at.caption)
+    assert "Indiquez votre code d'accès" in " ".join(c.value for c in at.caption)
     assert not [r for r in backend.sent("orch", "POST") if "decision" in r.url.path]
+
+
+def test_refused_code_is_forgotten_and_the_proposal_stays_decidable(backend):
+    backend.decision_fault = "http401"
+    at = app()
+    at.chat_input[0].set_value("Quels produits retirer ?").run()
+    _validate(at)
+    assert "code d'accès absent ou inconnu" in texts(at)
+    assert "access_code" not in at.session_state
+    at.button(key="check_1_ab12cd34").click().run()  # rien n'a été écrit : la proposition redevient décidable
+    assert [b for b in at.button if b.key == "approve_1_ab12cd34"]
+
+
+def test_code_impossible_in_a_header_is_refused_without_any_request(backend):
+    with pytest.raises(client.ApiError) as error:
+        client.orchestrator.decide("ab12cd34", True, "codé-accentué-1234")
+    assert error.value.status == 401 and backend.requests == []
 
 
 def test_catalog_http_refusal_is_retryable_not_uncertain(backend):
@@ -731,14 +758,14 @@ def test_catalog_http_refusal_is_retryable_not_uncertain(backend):
     assert "HTTP 401" in texts(at)
 
 
-def test_decider_name_is_reused_for_the_next_decision(backend, monkeypatch):
-    monkeypatch.setattr(settings, "default_decider", "")
+def test_access_code_is_reused_for_the_next_decision(backend):
     at = app()
+    at.session_state["access_code"] = ""
     at.chat_input[0].set_value("Quels produits retirer ?").run()
     at.button(key="approve_1_ab12cd34").click().run()
-    at.text_input(key="decider_1_ab12cd34").set_value("Zakaria").run()
+    at.text_input(key="code_1_ab12cd34").set_value(CODE).run()
     at.button(key="confirm_btn_1_ab12cd34").click().run()
-    assert at.session_state["decider_name"] == "Zakaria"
+    assert at.session_state["access_code"] == CODE
 
 
 # ---------- HTTP 409 : conflit d'idempotence ----------

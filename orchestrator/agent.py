@@ -2,8 +2,9 @@
 
 1. Le LLM propose un ou plusieurs appels d'outils.
 2. L'orchestrateur contrôle chaque appel : outil autorisé ? arguments valides ? limite d'appels ?
-3. Les appels acceptés sont exécutés (timeouts, reprises). Les décisions sont mises
-   en attente de validation humaine au lieu d'être exécutées.
+   proposition fondée sur les résultats des outils ?
+3. Les appels acceptés sont exécutés (timeouts, reprises). Les décisions sont enregistrées dans le
+   catalogue, en attente de validation humaine, à la fin de l'analyse seulement.
 4. Les résultats sont renvoyés au LLM, qui continue ou rédige la réponse finale.
 
 Pannes :
@@ -18,13 +19,15 @@ import time
 import uuid
 from typing import Any, Literal, Optional
 
-import httpx
 from pydantic import BaseModel, ValidationError
 
+from orchestrator import proposals
 from orchestrator.config import settings
+from orchestrator.evidence import Evidence
 from orchestrator.executor import ServiceUnavailable, execute
 from orchestrator.language import language_instruction
 from orchestrator.llm import LLMUnavailable, assistant_message, get_llm
+from orchestrator.proposals import PendingAction
 from orchestrator.tools import TOOLS
 
 SYSTEM_PROMPT = """Tu es l'assistant de gestion de stock et de catalogue d'un site e-commerce \
@@ -40,6 +43,8 @@ Règles :
 - Recopie les identifiants exactement comme les outils les renvoient (P005, jamais P5).
 - N'invente aucun chiffre ni aucune justification absente des résultats des outils \
 (pas de « concurrence », « tendance du marché », etc.).
+- N'appelle record_decision que pour un produit déjà renvoyé par un outil pendant cette demande, avec un \
+remplaçant que find_replacements a proposé pour ce produit.
 - Si un outil renvoie une erreur, dis-le clairement et n'invente pas la donnée manquante.
 - Ne fais jamais d'addition sur une liste de produits : pour un total (chiffre d'affaires, marge, \
 unités), recopie le champ `totals` renvoyé par get_sales_summary. Si un total vaut null (voir \
@@ -72,12 +77,6 @@ class TraceEntry(BaseModel):
     detail: Optional[str] = None
 
 
-class PendingAction(BaseModel):
-    action_id: str
-    tool: str
-    args: dict[str, Any]
-
-
 class ChatResponse(BaseModel):
     answer: str
     status: Literal["ok", "partial", "stopped", "error"]
@@ -85,10 +84,6 @@ class ChatResponse(BaseModel):
     trace: list[TraceEntry] = []
     warnings: list[str] = []
     pending_actions: list[PendingAction] = []
-
-
-# Actions en attente de validation humaine (en mémoire pour l'instant).
-PENDING: dict[str, PendingAction] = {}
 
 
 def _tool_message(call_id: str, payload: dict) -> dict:
@@ -105,10 +100,24 @@ async def _run_tool(tool, args: dict) -> tuple[Any, int, Exception | None, int]:
         return None, 0, e, int((time.perf_counter() - t0) * 1000)
 
 
+async def _save_proposals(pending: list[tuple[PendingAction, TraceEntry]], warnings: list[str]) -> list[PendingAction]:
+    """Enregistre les propositions dans le catalogue ; seules celles qui y sont vraiment sont renvoyées."""
+    problems = await asyncio.gather(*(proposals.submit(action) for action, _ in pending))
+    saved = []
+    for (action, entry), problem in zip(pending, problems):
+        if problem is None:
+            saved.append(action)
+            continue
+        entry.status, entry.detail = "failed", problem
+        warnings.append(f"Proposition sur {action.args['product_id']} non enregistrée, à redemander : {problem}")
+    return saved
+
+
 async def run_chat(message: str) -> ChatResponse:
     trace: list[TraceEntry] = []
     warnings: list[str] = []
-    pending: list[PendingAction] = []
+    pending: list[tuple[PendingAction, TraceEntry]] = []
+    evidence = Evidence()
     llm_name = settings.llm_provider
 
     def abort(answer: str, status: Literal["error", "stopped"]) -> ChatResponse:
@@ -136,10 +145,10 @@ async def run_chat(message: str) -> ChatResponse:
             return abort(f"Le LLM est indisponible ({e}). Aucune analyse n'a été faite.", "error")
 
         if not step.tool_calls:  # réponse finale
+            saved = await _save_proposals(pending, warnings)
             status = "partial" if warnings else "ok"
-            PENDING.update((action.action_id, action) for action in pending)
             return ChatResponse(answer=step.text or "", status=status, llm=llm_name,
-                                trace=trace, warnings=warnings, pending_actions=pending)
+                                trace=trace, warnings=warnings, pending_actions=saved)
 
         messages.append(assistant_message(step))
 
@@ -175,9 +184,16 @@ async def run_chat(message: str) -> ChatResponse:
 
             # --- Validation humaine pour les actions qui modifient des données
             if tool.requires_validation:
-                action = PendingAction(action_id=uuid.uuid4().hex[:8], tool=tool.name, args=args)
-                pending.append(action)
-                slots.append({"entry": TraceEntry(tool=tool.name, args=args, status="pending_validation"),
+                # --- Contrôle 4 : proposition fondée sur les résultats de cette demande
+                problem = evidence.problem(args["product_id"], args.get("replacement_id"))
+                if problem:
+                    slots.append({"entry": TraceEntry(tool=tool.name, args=args, status="rejected", detail=problem),
+                                  "message": _tool_message(call.id, {"error": problem})})
+                    continue
+                action = PendingAction(action_id=uuid.uuid4().hex[:12], tool=tool.name, args=args)
+                entry = TraceEntry(tool=tool.name, args=args, status="pending_validation")
+                pending.append((action, entry))
+                slots.append({"entry": entry,
                               "message": _tool_message(call.id, {"status": "pending_validation",
                                                                  "action_id": action.action_id})})
                 continue
@@ -203,6 +219,9 @@ async def run_chat(message: str) -> ChatResponse:
             if error is None:
                 trace.append(TraceEntry(tool=tool.name, args=args, status="ok", attempts=attempts, duration_ms=ms))
                 messages.append(_tool_message(call.id, result))
+                evidence.add(tool.name, result)
+                if isinstance(result, dict) and result.get("stock_available") is False:
+                    warnings.append("Service « inventory » indisponible : analyse faite sans les niveaux de stock.")
             elif isinstance(error, ServiceUnavailable):
                 trace.append(TraceEntry(tool=tool.name, args=args, status="failed",
                                         attempts=error.attempts, duration_ms=ms, detail=error.detail))
@@ -221,48 +240,3 @@ async def run_chat(message: str) -> ChatResponse:
                          "Réessayez dans quelques instants.", "stopped")
 
     return abort("Analyse arrêtée : nombre maximal d'étapes atteint.", "stopped")
-
-
-def _catalog_headers(action_id: str) -> dict[str, str]:
-    """En-têtes du contrat sécurisé du catalogue (docs/partie3/api.md, Partie 3)."""
-    headers = {"Idempotency-Key": action_id}  # stable : la même pour chaque reprise de cette action
-    if settings.catalog_token:
-        headers["Authorization"] = f"Bearer {settings.catalog_token}"
-    return headers
-
-
-def _error_detail(resp: httpx.Response) -> str:
-    try:
-        detail = resp.json().get("detail", resp.text)
-    except ValueError:
-        detail = resp.text
-    return str(detail)[:300]
-
-
-async def decide(action_id: str, approved: bool, decided_by: str) -> dict:
-    """Validation humaine : envoie la décision (acceptée OU refusée) au catalogue.
-
-    - Les deux cas sont enregistrés, pour un historique complet.
-    - Les champs humains (decision, decided_by) sont ajoutés ici, après la validation des arguments
-      du LLM : le LLM ne peut ni les choisir ni les modifier.
-    - Si le catalogue refuse (401, 409, 422…) ou est en panne, l'action reste en attente :
-      une proposition n'est jamais perdue.
-    """
-    action = PENDING.pop(action_id, None)  # retirée pendant l'appel : pas de double traitement
-    if action is None:
-        return {"status": "not_found"}
-    decision = "approved" if approved else "refused"
-    payload = {**action.args, "decision": decision, "decided_by": decided_by}
-    try:
-        result, _ = await execute(TOOLS[action.tool], payload, headers=_catalog_headers(action_id))
-    except ServiceUnavailable as e:
-        PENDING[action_id] = action
-        return {"status": "failed", "detail": str(e), "action": action.model_dump()}
-    except httpx.HTTPStatusError as e:
-        PENDING[action_id] = action
-        code = e.response.status_code
-        return {"status": "failed", "catalog_status": code,
-                "detail": f"Le catalogue a refusé l'écriture (HTTP {code}) : {_error_detail(e.response)}",
-                "action": action.model_dump()}
-    return {"status": "executed" if approved else "refused", "decided_by": decided_by,
-            "result": result, "action": action.model_dump()}

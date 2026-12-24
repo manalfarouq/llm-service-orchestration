@@ -106,7 +106,7 @@ SHELL_SETTINGS = frozenset({
     "SALES_URL", "INVENTORY_URL", "CATALOG_URL", "ORCHESTRATOR_URL", "DASHBOARD_DIRECT_READ",
     "HTTP_TIMEOUT", "MAX_RETRIES", "MAX_TOOL_CALLS", "MAX_LLM_STEPS", "LLM_TIMEOUT", "LLM_RETRIES",
     "LLM_PROVIDER", "GROQ_API_KEY", "GROQ_MODEL", "GROQ_URL", "OLLAMA_URL", "OLLAMA_MODEL", "RABBITMQ_URL",
-    "UI_HTTP_TIMEOUT", "UI_CHAT_TIMEOUT", "UI_DECISION_TIMEOUT", "STORE_NAME", "DECIDER_NAME",
+    "UI_HTTP_TIMEOUT", "UI_CHAT_TIMEOUT", "UI_DECISION_TIMEOUT", "STORE_NAME", "DECIDER_TOKENS",
 })
 
 SPECS: dict = {}  # nom → commande, pour pouvoir relancer un service après une panne simulée
@@ -238,6 +238,10 @@ def start(a) -> None:
     orch_token = secrets.token_urlsafe(32)  # orchestrateur réel (CATALOG_TOKEN) ; écrit seulement dans pids.json (600), pour la relance
     token_file = rd / "catalog_token"
     write_private(token_file, token, exclusive=True)
+    decider_code = secrets.token_urlsafe(16)  # code d'accès du responsable, à saisir dans l'interface
+    decider_file = rd / "decider_code"
+    write_private(decider_file, decider_code, exclusive=True)
+    deciders = {"DECIDER_TOKENS": f"Responsable démo:{decider_code}"}
 
     py, host, logs, children = sys.executable, "127.0.0.1", rd / "logs", {}
     uv = [py, "-m", "uvicorn", "--host", host]
@@ -255,10 +259,10 @@ def start(a) -> None:
             children["orchestrator"] = _spawn("orchestrator", [*uv, "orchestrator.main:app", "--port",
                                                                str(p["orchestrator"])],
                                           {"USE_MOCK_SERVICES": "false", "LLM_PROVIDER": "fake", **services,
-                                           "CATALOG_TOKEN": orch_token}, orch, logs)
+                                           "CATALOG_TOKEN": orch_token, **deciders}, orch, logs)
             children["orchestrator_mock"] = _spawn("orchestrator_mock", [*uv, "orchestrator.main:app", "--port",
                                                                          str(p["orchestrator_mock"])],
-                                               {"USE_MOCK_SERVICES": "true", "LLM_PROVIDER": "fake"}, orch, logs)
+                                               {"USE_MOCK_SERVICES": "true", "LLM_PROVIDER": "fake", **deciders}, orch, logs)
         children["ui"] = _spawn("ui", [*st, "--server.port", str(p["ui"])],
                             {**services, "DASHBOARD_DIRECT_READ": "true",
                              "ORCHESTRATOR_URL": f"http://{host}:{p['orchestrator']}"}, ROOT / "frontend", logs)
@@ -287,6 +291,7 @@ def start(a) -> None:
         raise
     status(a)
     print(f"\nJeton du client de démonstration (mode sûr) : {token_file}")
+    print(f"Code d'accès du responsable, à saisir pour valider une proposition : {decider_file}")
 
 
 def _health_urls(p: dict, pids: dict) -> list[str]:

@@ -27,8 +27,6 @@ class Settings:
         # Un délai plus court produirait de faux « résultat inconnu ».
         self.decision_timeout = float(os.getenv("UI_DECISION_TIMEOUT", "30"))
         self.store_name = os.getenv("STORE_NAME", "SmartRetail — accessoires informatiques")
-        # Nom proposé par défaut dans le champ « décideur » (decided_by, exigé par l'orchestrateur).
-        self.default_decider = os.getenv("DECIDER_NAME", "").strip()
 
 
 settings = Settings()

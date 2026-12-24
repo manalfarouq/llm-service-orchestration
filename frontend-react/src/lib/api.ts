@@ -4,11 +4,12 @@ export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message) }
 }
 
-async function request<T>(url: string, body?: unknown): Promise<T> {
+async function request<T>(url: string, body?: unknown, accessCode?: string): Promise<T> {
   let response: Response
   try {
     response = await fetch(url, body === undefined ? { cache: 'no-store' } : {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+      method: 'POST', headers: { 'content-type': 'application/json', ...(accessCode && { authorization: 'Bearer ' + accessCode }) },
+      body: JSON.stringify(body),
     })
   } catch {
     throw new ApiError(503, 'Connexion au serveur impossible.')
@@ -18,8 +19,8 @@ async function request<T>(url: string, body?: unknown): Promise<T> {
   return data
 }
 
-export function api<T>(service: Service, path: string, body?: unknown) {
-  return request<T>('/api/' + service + path, body)
+export function api<T>(service: Service, path: string, body?: unknown, accessCode?: string) {
+  return request<T>('/api/' + service + path, body, accessCode)
 }
 export async function readMode(): Promise<boolean | null> {
   try {

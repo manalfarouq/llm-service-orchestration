@@ -50,7 +50,7 @@ def run(browser, base):
         approving = scenario != "refused"
         choose = "Valider" if approving else "Refuser"
         page.get_by_role("button", name=choose, exact=True).click()
-        page.get_by_label("Votre nom").fill("Recette")
+        page.get_by_label("Votre code d’accès").fill("Recette")
         if scenario == "changed":
             mode["mock_services"] = True
         if scenario in ("http409", "timeout"):

@@ -130,6 +130,8 @@ services:
       CATALOG_URL: http://catalog:8003
       RABBITMQ_URL: amqp://${LSO_RABBITMQ_USER:-guest}:${LSO_RABBITMQ_PASSWORD:-guest}@rabbitmq:5672/
       CATALOG_TOKEN: ${CATALOG_TOKEN:-${CATALOG_TOKEN_ORCHESTRATOR:-}}
+      # Responsables autorisés à valider : « nom:code,nom2:code2 ». Vide : aucune décision possible.
+      DECIDER_TOKENS: ${DECIDER_TOKENS:-}
       HTTP_TIMEOUT: "5"
       ANALYSIS_TIMEOUT: "15"
     extra_hosts:
