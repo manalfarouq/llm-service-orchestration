@@ -1,10 +1,16 @@
 # 2. RabbitMQ pour l'analyse, REST pour le reste
 
 - Statut : accepté
+- Date : rédigé le 24 décembre 2026, d'après le code du projet
 
 ## Contexte
 
 Lire une vente ou un stock est immédiat. L'analyse des produits peu performants est plus lourde, et plusieurs demandes peuvent arriver en même temps.
+
+## Alternatives
+
+- Tout appeler en REST : plus simple, mais une analyse longue bloque l'orchestrateur et une panne du worker perd la tâche.
+- Tout passer par la file : inutile pour des lectures immédiates.
 
 ## Décision
 
