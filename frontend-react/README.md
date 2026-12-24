@@ -29,7 +29,7 @@ npm run build
 npm run preview -- --host 127.0.0.1
 ```
 
-La prévisualisation sert le build et le proxy de même origine. Un hébergement purement statique de `dist/` nécessite un proxy équivalent pour `/api/`. La cible validée est la soutenance locale avec un opérateur. Les propositions sont partagées en mémoire par l’orchestrateur et le décideur est déclaré lors de la confirmation.
+La prévisualisation sert le build et le proxy de même origine. Un hébergement purement statique de `dist/` nécessite un proxy équivalent pour `/api/`. La cible validée est la soutenance locale avec un opérateur. Les propositions en attente sont conservées dans le catalogue. Le responsable confirme avec son code d’accès personnel (`DECIDER_TOKENS`), gardé en mémoire et jamais écrit dans le navigateur.
 
 Les tests Chromium réutilisent les fixtures Streamlit pour les interruptions, les changements de provenance, les refus et les conflits. Ils interceptent les appels API. Avec Playwright Python et Chromium disponibles, ouvrir un deuxième terminal à la racine du dépôt :
 

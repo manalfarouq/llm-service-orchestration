@@ -57,9 +57,11 @@ Ports proposés : ventes `8001`, stocks `8002`, catalogue `8003`, orchestrateur 
             "category": "câbles", "price": 6.9}]}
 ```
 
-### `POST /decisions` (appelé par l'orchestrateur, seulement après la décision humaine)
+### Décisions (appelées par l'orchestrateur)
 
 Contrat sécurisé du catalogue (détails : `docs/partie3/api.md`, Partie 3).
+
+1. À la fin de l'analyse, la proposition est enregistrée en attente :
 
 ```http
 POST /decisions
@@ -67,13 +69,19 @@ Authorization: Bearer <CATALOG_TOKEN>
 Idempotency-Key: <action_id>
 
 {"product_id": "P005", "action": "replace", "replacement_id": "S104",
- "reason": "Ventes en forte baisse et stock élevé",
- "decision": "approved", "decided_by": "doha"}
+ "reason": "Ventes en forte baisse et stock élevé", "decision": "pending"}
 ```
-`decision` vaut `approved` ou `refused` : les refus sont aussi enregistrés.
 Réponses : `201` créée ; `200` rejeu identique (même clé) ; `401` jeton absent ou invalide ;
 `404` produit inconnu ; `409` même clé avec d'autres champs ; `422` données invalides.
-Sur toute erreur, l'orchestrateur garde la proposition en attente.
+
+2. `GET /decisions?status=pending` et `GET /decisions?idempotency_key=<action_id>` la retrouvent.
+3. Le responsable décide : `POST /decisions/{decision_id}/approve` ou `/refuse`, avec `{"decided_by": "Doha"}`.
+   Les refus sont donc aussi enregistrés. `409` si une autre décision a déjà été prise.
+
+### `POST /actions/{action_id}/decision` (orchestrateur, appelé par l'interface)
+
+`Authorization: Bearer <code d'accès du responsable>` et `{"approved": true}`. Le nom enregistré est celui
+associé au code (`DECIDER_TOKENS`). `401` sans code valide.
 
 ---
 
@@ -83,7 +91,7 @@ L'orchestrateur publie une tâche et attend la réponse (modèle RPC : `reply_to
 
 | File | Message envoyé | Réponse |
 |---|---|---|
-| `analysis.underperforming` | `{"period_months": 1, "top_n": 5}` | `{"period_months": 1, "items": [{"product_id", "name", "category", "trend_6m", "margin_rate", "score"}]}` |
+| `analysis.underperforming` | `{"period_months": 1, "top_n": 5}` | `{"period_months": 1, "items": [{"product_id", "name", "category", "trend_6m", "margin_rate", "score", "stock"}], "stock_available": true}` ; `score` = baisse moyenne en % (0 à 100) |
 | `analysis.replacements` | `{"product_id": "P005", "max_results": 3}` | `{"product_id": "P005", "candidates": [{"supplier_product_id", "name", "category", "price"}]}` |
 
 Côté orchestrateur, c'est implémenté dans `orchestrator/rpc.py` : tâches persistantes avec `expiration`

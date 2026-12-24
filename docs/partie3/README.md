@@ -164,7 +164,8 @@ isolée prête à l'emploi, voir le [guide de démonstration](guide-demo.md).
 | `ORCHESTRATOR_URL` | interface | `http://localhost:8000` | Seul point d'action de l'interface |
 | `SALES_URL`, `INVENTORY_URL`, `CATALOG_URL` | interface | `:8001`, `:8002`, `:8003` | Lectures des tableaux de bord |
 | `DASHBOARD_DIRECT_READ` | interface | `true` | `false` : aucun appel direct aux services (D-5) |
-| `DECIDER_NAME`, `STORE_NAME` | interface | vide, `SmartRetail — accessoires informatiques` | Nom proposé pour le décideur, titre |
+| `STORE_NAME` | interface | `SmartRetail — accessoires informatiques` | Titre |
+| `DECIDER_TOKENS` | orchestrateur | vide : aucune décision possible | Codes d'accès des responsables, `nom:code` séparés par des virgules |
 | `UI_HTTP_TIMEOUT`, `UI_CHAT_TIMEOUT`, `UI_DECISION_TIMEOUT` | interface | `5`, `90`, `30` | Délais en secondes |
 | `USE_MOCK_SERVICES`, `LLM_PROVIDER`, `CATALOG_TOKEN`, `SALES_URL`… | orchestrateur | `true`, `fake`, vide | Réglages de la Partie 2, cités pour la démonstration |
 

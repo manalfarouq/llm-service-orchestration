@@ -36,7 +36,7 @@ sequenceDiagram
             Q->>W: Tâche donnée à un worker libre
             alt analysis.underperforming
                 W->>V: Lit les ventes
-                W->>S: Lit les stocks par lots de 50
+                W->>S: Lit les stocks par lots de 50 (facultatif, 1,5 s)
             else analysis.replacements
                 W->>C: Cherche les candidats de remplacement
             end
@@ -48,13 +48,16 @@ sequenceDiagram
     end
 
     L-->>O: Proposition + explication (record_decision demandé)
-    Note over O: record_decision n'est jamais exécuté directement :<br/>l'action est mise en attente (pending_validation)
+    Note over O: Contrôle : produit et remplaçant issus<br/>des résultats de cette demande ?<br/>sinon → proposition refusée
+    O->>C: POST /decisions {decision: pending}<br/>Authorization: Bearer CATALOG_TOKEN<br/>Idempotency-Key: id de l'action
+    C-->>O: Proposition enregistrée, en attente
     O-->>UI: Réponse + suivi des appels + action en attente
     UI-->>R: Affiche la proposition avec Valider / Refuser
 
-    R->>UI: Clique Valider (ou Refuser) + son nom
-    UI->>O: POST /actions/{id}/decision {approved, decided_by}
-    O->>C: POST décision<br/>Authorization: Bearer CATALOG_TOKEN<br/>Idempotency-Key: id de l'action
+    R->>UI: Clique Valider (ou Refuser) + son code d'accès
+    UI->>O: POST /actions/{id}/decision {approved}<br/>Authorization: Bearer code d'accès
+    Note over O: Code reconnu ? Le nom vient du code<br/>sinon → 401
+    O->>C: POST /decisions/{id}/approve ou /refuse {decided_by}
     C-->>O: Décision enregistrée
     O-->>UI: executed (approbation) ou refused (refus)
     UI-->>R: Confirmation
@@ -64,7 +67,8 @@ sequenceDiagram
 
 | Panne | Comportement de l'orchestrateur |
 |---|---|
-| Service stocks ou catalogue indisponible | 2 reprises, puis réponse partielle avec un avertissement (`status: partial`) |
+| Service stocks indisponible | L'analyse continue sans les stocks : réponse partielle avec un avertissement (`status: partial`) |
+| Service catalogue indisponible | Recherche de remplaçants impossible : arrêt (`status: stopped`) ; à l'enregistrement : proposition annoncée comme non enregistrée (`status: partial`) |
 | Service ventes ou analyse indisponible | Arrêt de l'analyse, message clair, aucune réponse inventée (`status: stopped`) |
 | Un worker tombe | RabbitMQ redonne la tâche à l'autre worker |
 | LLM indisponible | Message d'erreur clair (`status: error`) après 2 reprises |

@@ -10,6 +10,9 @@ Microservice central (FastAPI) : reçoit les demandes, dialogue avec le LLM, con
 |---|---|
 | `main.py` | Routes de l'API (`/health`, `/chat`, `/tools`, `/actions/...`, `/services/health`) |
 | `agent.py` | Boucle LLM → contrôle → exécution, validation humaine, gestion des pannes |
+| `evidence.py` | Contrôle qu'une proposition s'appuie sur les résultats des outils |
+| `proposals.py` | Propositions en attente et décisions, conservées par le catalogue |
+| `auth.py` | Code d'accès du responsable qui valide ou refuse |
 | `tools.py` | Liste blanche des outils et validation des arguments (pydantic) ; formes courtes corrigées (`P5` → `P005`), doublons retirés |
 | `llm.py` | Faux LLM, Groq et Ollama, interchangeables par `LLM_PROVIDER` ; reprises (429, appel mal formé, réponse tronquée) |
 | `language.py` | Langue de réponse (français, anglais, arabe) choisie par l'orchestrateur |
@@ -41,6 +44,7 @@ Ouvrir http://127.0.0.1:8000/docs et tester `POST /chat` avec
 | `OLLAMA_URL`, `OLLAMA_MODEL` | serveur et modèle Ollama | `http://localhost:11434/v1`, `llama3.1` |
 | `USE_MOCK_SERVICES` | `true` / `false` | `true` |
 | `CATALOG_TOKEN` | jeton de service de l'orchestrateur ; même valeur que `orchestrator:<jeton>` dans `CATALOG_SERVICE_TOKENS` du catalogue (fichier `.env`, jamais commité) | vide |
+| `DECIDER_TOKENS` | responsables autorisés : `nom:code,nom2:code2`, code de 16 caractères au moins (fichier `.env`, jamais commité) | vide : aucune décision possible |
 | `FAIL_SERVICES` | ex. `inventory,analysis` : simule des pannes | vide |
 | `MAX_RETRIES`, `HTTP_TIMEOUT`, `MAX_TOOL_CALLS`, `MAX_LLM_STEPS` | | `2`, `5`, `15`, `15` |
 | `RABBITMQ_URL` | adresse de RabbitMQ (service d'analyse) | `amqp://guest:guest@localhost:5672/` |
@@ -62,16 +66,21 @@ restent en français. Les identifiants et noms de produits ne sont jamais tradui
 
 ## Validation humaine et contrat du catalogue
 
-`POST /actions/{action_id}/decision` avec `{"approved": true|false, "decided_by": "<nom du responsable>"}`.
+Une proposition du LLM (`record_decision`) n'est acceptée que si elle s'appuie sur les résultats de la même
+demande (`evidence.py`) : produit renvoyé par un outil, et remplaçant trouvé pour ce produit. À la fin de
+l'analyse, elle est enregistrée dans le catalogue au statut `pending` (`POST /decisions`, `Idempotency-Key:
+<action_id>`). L'orchestrateur ne garde rien en mémoire : une proposition survit à son redémarrage.
+Si le catalogue ne peut pas l'enregistrer, la réponse le dit et la proposition n'est pas affichée.
 
-- Acceptée **ou refusée**, la décision est envoyée au catalogue (`POST /decisions`), pour garder un
-  historique complet. En-têtes : `Authorization: Bearer $CATALOG_TOKEN` et `Idempotency-Key: <action_id>`
-  (la même clé à chaque reprise : pas de doublon). Corps : arguments proposés par le LLM +
-  `decision` (`approved`/`refused`) + `decided_by`. Ces deux champs viennent de l'humain : le LLM ne
-  peut pas les fournir (`RecordDecisionArgs` les refuse).
-- Réponses : `executed` (acceptée et enregistrée), `refused` (refus enregistré), `failed` (catalogue en
-  panne ou refus HTTP : `catalog_status` = 401, 404, 409, 422…). En cas d'échec, la proposition **reste en
-  attente** : on peut réessayer, rien n'est perdu.
+`POST /actions/{action_id}/decision` avec `Authorization: Bearer <code d'accès>` et `{"approved": true|false}`.
+
+- Le nom du responsable vient de son code (`DECIDER_TOKENS`, `auth.py`), jamais du corps de la requête ni du
+  LLM. Code absent ou inconnu : `401`. Champ `decided_by` ajouté à la requête : `422`.
+- La proposition passe à `approved` ou `refused` dans le catalogue (`/decisions/{id}/approve` ou `/refuse`) :
+  les refus sont aussi conservés.
+- Réponses : `executed` (validée), `refused` (refusée), `failed` (catalogue en panne ou refus HTTP :
+  `catalog_status` = 401, 409…). Un double clic de la même personne renvoie la décision déjà prise ; un autre
+  verdict ou une autre personne reçoit `409`. Si le catalogue est en panne, la proposition y reste en attente.
 
 ## Service d'analyse (RabbitMQ)
 

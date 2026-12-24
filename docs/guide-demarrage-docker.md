@@ -24,6 +24,7 @@ Utiliser openssl rand -hex 24 pour générer chaque mot de passe.
 Configurer également :
 - CATALOG_TOKEN : jeton de service
 - CATALOG_SERVICE_TOKENS : orchestrator:<même jeton>
+- DECIDER_TOKENS : <nom>:<code>, un code d'accès par responsable (openssl rand -hex 16)
 - LLM_PROVIDER=fake pour les tests sans API externe
 
 Ne jamais versionner le fichier .env.
